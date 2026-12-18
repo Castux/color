@@ -107,7 +107,16 @@ const SPACES = {
 		axis: 'Intensity',
 		symbol: 'i',
 		slice: intensitySlice,
-		track: () => 'linear-gradient(90deg, #050508 0%, #8d8d99 50%, #ffffff 100%)',
+		// Most saturated color of the hue at each intensity, as on the cube slice.
+		track: (_hueHex, hueDeg) => {
+			const stops = [];
+			for (let k = 0; k <= 12; k++) {
+				const i = k / 12;
+				const hex = rgbToHex(sliceBoundary('cube', i, hueDeg, 'hsi').rgb.map(Math.round));
+				stops.push(`${hex} ${((i * 100).toFixed(1))}%`);
+			}
+			return `linear-gradient(90deg, ${stops.join(', ')})`;
+		},
 		ideal: { solid: 'Cone-cylinder-cone' },
 	},
 	hsv: {
@@ -1020,7 +1029,7 @@ export function initCube() {
 			'aria-label',
 			`${ideal ? `Vertical constant-hue slice through the ideal ${space.name} ${solid}` : `Vertical constant-hue triangle through the RGB cube for ${space.name}`}. Click or drag to pick ${space.axis.toLowerCase()} and saturation. Arrow keys: up and down change ${space.axis.toLowerCase()}, left and right change saturation.`
 		);
-		levelSlider.style.setProperty('--track', space.track(hueHex));
+		levelSlider.style.setProperty('--track', space.track(hueHex, hueDeg));
 
 		spaceButtons.forEach((button) => {
 			const active = button.dataset.space === state.space;
