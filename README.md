@@ -8,7 +8,7 @@ Everything runs locally in the browser — no server, no build step, no network 
 
 | View | What it does |
 | --- | --- |
-| **Cube** (`#cube`) | Explore the RGB cube sliced by HSI, HSV, and HSL. Pick a space, drag hue and level sliders, orbit the 3D slice, and read a face-on orthographic picker looking down the gray diagonal. Switch the stage from **Cube** to **Ideal** to watch the cube morph into the ideal solid for the current space — HSI cylinder, HSV cone, or HSL bicone — with the level slice becoming a ring and the picker turning into a hue–saturation wheel. Replay restarts the morph. |
+| **Cube** (`#cube`) | Explore the RGB cube sliced by HSI, HSV, and HSL. Pick a space, drag hue and level sliders, orbit the 3D slice, and pick colors on a pair of linked 2D slices: a horizontal level wheel and a vertical constant-hue triangle, both with live RGB/hex readout (click, drag, or use arrow keys). Switch the stage from **Cube** to **Ideal** to watch the cube morph into the ideal solid for the current space — HSI cylinder, HSV cone, or HSL bicone — with the stage slice becoming a ring and the picker slices morphing with it. Replay restarts the morph. |
 | **Image** (`#image`) | Upload or drop an image (or try a procedural sample) to extract its palette. Mute hue, saturation, or lightness to see which colors survive, compare processed vs. original, and inspect the unique colors on a polar Hue × Chroma plot and a 3D HCL scatter plot. |
 | **Gradient** (`#gradient`) | Interpolate 2 colors (12 steps) or 4 corners (12 × 12 bilinear wash) with optional lightness correction in HCL. Shuffle, copy the palette, click swatches to copy hex codes, or type hex values directly. |
 | **Blend** (`#blend`) | Apply any of 12 blend modes — Multiply, Screen, Overlay, Color burn, Linear burn, Color dodge, Linear dodge, Lighten, Darken, Hard light, Soft light, Vivid light — to a 6 × 6 × 6 RGB lattice with a chosen color, shown as swatches and in HCL space. |
@@ -45,7 +45,7 @@ Any static file server works (`npx serve`, `php -S localhost:8080`, etc.).
 │   ├── webgl.js            # WebGL capability probe
 │   ├── hcl-plot.js         # Reusable Three.js HCL 3D scatter plot
 │   ├── hc-plot.js          # 2D canvas Hue × Chroma polar plot
-│   ├── cube.js             # Cube explorer (HSI/HSV/HSL slices, picker, explanations, morph)
+│   ├── cube.js             # Cube explorer (3D slice stage + 2D slice pickers + cube↔ideal morph)
 │   ├── ideal-shapes.js     # Pure cube→cylinder/cone/bicone morph geometry + colors
 │   ├── analyzer.js         # Image palette analyser controller
 │   ├── image-processing.js # Pure channel processing + palette extraction (no DOM)
@@ -64,7 +64,7 @@ Any static file server works (`npx serve`, `php -S localhost:8080`, etc.).
 npm test          # or: node --test tests/
 ```
 
-The unit tests cover `js/color.js` (HCL/HSL conversions, interpolation, blend corner cases), `js/image-processing.js` (channel muting, palette extraction, sampling) and `js/ideal-shapes.js` (solid radius profiles, morph grid geometry, blending). They use only Node's built-in test runner and need no dependencies or browser.
+The unit tests cover `js/color.js` (HCL/HSL conversions, interpolation, blend corner cases), `js/image-processing.js` (channel muting, palette extraction, sampling) and `js/ideal-shapes.js` (solid radius profiles, picker slice boundaries and colors, morph grid geometry, blending). They use only Node's built-in test runner and need no dependencies or browser.
 
 This repository started life as the original `Castux/color` experiments (image analyser, interpolation and blending pages); those standalone pages remain available in the git history. The cube explorer was ported from `Castux/colorcube`, which is no longer a separate checkout.
 

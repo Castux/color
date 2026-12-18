@@ -121,11 +121,39 @@
 					<div class="panel picker-card">
 						<div class="panel__head">
 							<h2>Picker</h2>
-							<span class="muted" id="picker-subtitle">along the gray diagonal</span>
+							<span class="muted" id="picker-subtitle">raw cube slices</span>
 						</div>
-						<div class="picker-canvas" id="picker-stage">
-							<canvas id="picker-canvas" role="img" aria-label="Orthographic view of the slice looking down the cube diagonal">Orthographic view of the selected color space slice.</canvas>
+						<div class="picker-grid">
+							<div class="picker-slice">
+								<div class="picker-slice__head">
+									<span>Horizontal slice</span>
+									<small id="picker-h-label">i = 0.50</small>
+								</div>
+								<div class="picker-slice__canvas">
+									<canvas id="picker-h-canvas" tabindex="0" role="application" aria-label="Horizontal level slice picker">Horizontal level slice picker.</canvas>
+								</div>
+							</div>
+							<div class="picker-slice">
+								<div class="picker-slice__head">
+									<span>Vertical slice</span>
+									<small id="picker-v-label">180°</small>
+								</div>
+								<div class="picker-slice__canvas">
+									<canvas id="picker-v-canvas" tabindex="0" role="application" aria-label="Vertical constant-hue triangle picker">Vertical constant-hue triangle picker.</canvas>
+								</div>
+							</div>
 						</div>
+						<div class="picker-readout" aria-live="polite" aria-atomic="true">
+							<span class="picker-readout__swatch" id="picker-swatch" aria-hidden="true"></span>
+							<div class="picker-readout__body">
+								<div class="picker-readout__line">
+									<strong class="picker-readout__hex" id="picker-hex">#00BFBF</strong>
+									<span class="picker-readout__rgb" id="picker-rgb">rgb(0, 191, 191)</span>
+								</div>
+								<span class="picker-readout__meta" id="picker-meta">H 180° · S 100% · i 0.50</span>
+							</div>
+						</div>
+						<p class="picker-hint">Click or drag either slice to pick a color</p>
 					</div>
 				</div>
 
@@ -153,17 +181,6 @@
 							<canvas id="cube-canvas" role="img" aria-label="Interactive 3D RGB cube showing the selected color space slice">Interactive 3D RGB cube showing the selected color space slice.</canvas>
 						</div>
 						<p class="hint">Drag to orbit · double-click to reset</p>
-					</div>
-
-					<div class="panel explain-card">
-						<div class="panel__head">
-							<h2 id="cube-explain-title">Intensity slice</h2>
-							<span class="badge" id="cube-axis-badge">HSI</span>
-						</div>
-						<p class="explain-text" id="cube-explain-text"></p>
-						<div class="formula" id="cube-formula">r + g + b = 3i</div>
-						<p class="explain-note" id="cube-explain-note">The picker card looks straight down the cube’s gray diagonal, so the slice reads like a flat, face-on color picker for the current level.</p>
-						<div class="facts" id="cube-facts"></div>
 					</div>
 				</div>
 			</div>

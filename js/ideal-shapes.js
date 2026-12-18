@@ -54,6 +54,62 @@ export function cubeRadius(v, dir) {
 	return t === Infinity ? 0 : Math.max(0, t);
 }
 
+/** Slice-plane angle for a hue in degrees (pure red hue 0 sits at 30°). */
+export function hueToAngle(hueDeg) {
+	return HUE_OFFSET + (hueDeg * Math.PI) / 180;
+}
+
+/** RGB (0..255) at the boundary of a shape's slice at one hue. */
+function boundarySample(shape, level, hueDeg, space) {
+	if (shape === 'cube') {
+		if (space === 'hsi') {
+			const dir = direction(hueToAngle(hueDeg));
+			const radius = cubeRadius(level, dir);
+			return { radius, rgb: cubeRgb(level, radius, dir) };
+		}
+		// HSV / HSL raw slices fold cube faces around the gray diagonal. Their
+		// face-on projection is polar: radial fraction is saturation, angle is
+		// hue, and the boundary is the fully saturated color projected onto the
+		// plane perpendicular to the diagonal.
+		const rgb = solidRgb(space, 1, level, hueDeg);
+		const mean = (rgb[0] + rgb[1] + rgb[2]) / 765;
+		const dr = rgb[0] / 255 - mean;
+		const dg = rgb[1] / 255 - mean;
+		const db = rgb[2] / 255 - mean;
+		return { radius: Math.hypot(dr, dg, db), rgb };
+	}
+	return {
+		radius: solidRadius(shape, level),
+		rgb: solidRgb(shape, 1, level, hueDeg),
+	};
+}
+
+/**
+ * Boundary radius and color of the picker slice at `level` and `hueDeg`.
+ * Shape is `'cube'` (raw RGB slice for `space`) or an ideal shape name.
+ */
+export function sliceBoundary(shape, level, hueDeg, space = 'hsi') {
+	const lv = clamp01(level);
+	return boundarySample(shape, lv, ((hueDeg % 360) + 360) % 360, space);
+}
+
+/**
+ * Color at saturation (radial fraction 0..1) on the picker slice. For a raw
+ * cube slice this is the actual RGB color at that point; for an ideal shape it
+ * is the ideal solid's color.
+ */
+export function sliceColor(shape, saturation, level, hueDeg, space = 'hsi') {
+	const lv = clamp01(level);
+	const s = clamp01(saturation);
+	const gray = lv * 255;
+	const { rgb } = boundarySample(shape, lv, ((hueDeg % 360) + 360) % 360, space);
+	return [
+		gray + (rgb[0] - gray) * s,
+		gray + (rgb[1] - gray) * s,
+		gray + (rgb[2] - gray) * s,
+	];
+}
+
 /** Radius of the ideal solid for `space` at level v in 0..1. */
 export function solidRadius(space, v) {
 	if (space === 'hsv') return SOLID_RADIUS * v;

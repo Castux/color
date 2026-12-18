@@ -5,7 +5,8 @@ import {
 	blendGrids,
 	gridIndex,
 	shapePolar,
-	shapeCenterRgb,
+	sliceBoundary,
+	sliceColor,
 } from './ideal-shapes.js';
 import { bindRadiogroup } from './ui.js';
 import { supportsWebGL } from './webgl.js';
@@ -19,13 +20,19 @@ const HUE_OPACITY = 0.42;
 const MORPH_MS = 850;
 const SHAPE_AROUND = 96;
 const SHAPE_SEGMENTS = 40;
-const DISC_AROUND = 96;
 const RING_AROUND = 144;
 
-const CUBE_EXPLAIN_NOTE = 'The picker card looks straight down the cube’s gray diagonal, so the slice reads like a flat, face-on color picker for the current level.';
-const IDEAL_EXPLAIN_NOTE = 'The picker card shows the cut through the ideal solid at the current level: hue runs around the rim and saturation grows from the gray center.';
+// Picker viewports (world units). Horizontal is centered on the gray axis;
+// vertical puts the gray axis near the left edge with black at the bottom and
+// white at the top. Both fit a full cube slice with a little margin.
+const HORIZ_HALF = 0.92;
+const VERT_X_MIN = -0.15;
+const VERT_Y_MAX = 1.06;
+const VERT_SPAN = 1.12;
+const HUE_STEPS = 720;
+const MAX_LAYER_CACHE = 6;
 
-// ── Slices of the RGB cube (from colorcube.js) ──────────────────────────────
+// ── Raw cube slices (from colorcube.js) ─────────────────────────────────────
 // Each returns a center and boundary corners in raw 0..1 RGB cube coordinates.
 
 function intensitySlice(level) {
@@ -99,60 +106,33 @@ const SPACES = {
 		name: 'HSI',
 		axis: 'Intensity',
 		symbol: 'i',
-		title: 'Intensity slice',
-		text: 'HSI pins intensity to the average of red, green and blue. Fixing that average, r + g + b = 3i, cuts the cube as a triangle near black and white and opens into a clean hexagon in between.',
-		formula: 'r + g + b = 3i',
-		facts: ['Triangle below i = 1/3 and above i = 2/3', 'Hexagon in between', 'Saturated hues sit at its corners'],
 		slice: intensitySlice,
 		track: () => 'linear-gradient(90deg, #050508 0%, #8d8d99 50%, #ffffff 100%)',
-		ideal: {
-			solid: 'Cylinder',
-			title: 'Ideal HSI solid',
-			text: 'Round every intensity slice into a circle and stack it: the RGB cube becomes a cylinder. Hue runs around the rim, saturation grows from the gray axis outward, and intensity climbs from black at the bottom to white at the top.',
-			facts: ['Every level cut is a hue wheel', 'Black base, white top', 'Cylinder standing on the gray diagonal'],
-		},
+		ideal: { solid: 'Cylinder' },
 	},
 	hsv: {
 		name: 'HSV',
 		axis: 'Value',
 		symbol: 'v',
-		title: 'Value slice',
-		text: 'HSV defines value as the brightest channel, max(r, g, b). Fixing it peels three faces off the cube and folds them around the gray corner at (v, v, v) — always a hexagon, growing from a black point at v = 0 to three full faces at v = 1.',
-		formula: 'max(r, g, b) = v',
-		facts: ['Three cube faces meet at the center', 'Hexagon for every 0 < v < 1', 'A point at black, three full faces at white'],
 		slice: valueSlice,
 		track: (hueHex) => `linear-gradient(90deg, #050508 0%, ${hueHex} 100%)`,
-		ideal: {
-			solid: 'Cone',
-			title: 'Ideal HSV solid',
-			text: 'With value pinned to the brightest channel, the slices widen from a black point at v = 0 into full hue wheels at v = 1 — a single cone with its apex at black and its base at full value.',
-			facts: ['Apex at black (v = 0)', 'Hue wheel at the base (v = 1)', 'Level cuts widen linearly toward white'],
-		},
+		ideal: { solid: 'Cone' },
 	},
 	hsl: {
 		name: 'HSL',
 		axis: 'Lightness',
 		symbol: 'l',
-		title: 'Lightness slice',
-		text: 'HSL sets lightness to the midpoint of the darkest and brightest channels, (max + min) / 2. The slice is a hexagon that drifts from black toward white — and at exactly 0.5 it is the full, flat hexagon of pure hues.',
-		formula: '(max + min) / 2 = l',
-		facts: ['Hexagon at every level in between', 'Full-size at l = 0.5', 'Touches black at 0 and white at 1'],
 		slice: luminositySlice,
 		track: (hueHex) => `linear-gradient(90deg, #050508 0%, ${hueHex} 50%, #ffffff 100%)`,
-		ideal: {
-			solid: 'Bicone',
-			title: 'Ideal HSL solid',
-			text: 'Measured from darkest to brightest, lightness widens the slices to the full hue wheel at l = 0.5 and pinches them again at both ends: a bicone, a double cone touching black and white.',
-			facts: ['Pinched at black and white', 'Widest at l = 0.5', 'Symmetric top and bottom'],
-		},
+		ideal: { solid: 'Bicone' },
 	},
 };
 
-// ── Geometry helpers ────────────────────────────────────────────────────────
+// ── 3D stage geometry helpers ────────────────────────────────────────────────
 
-// Every slice is a triangle fan around its center with at most six boundary
-// corners (18 vertices). Meshes are allocated once at that size and rewritten
-// in place whenever the sliders move.
+// Every cube slice is a triangle fan around its center with at most six
+// boundary corners (18 vertices). The mesh is allocated once at that size and
+// rewritten in place whenever the sliders move.
 const MAX_CORNERS = 6;
 const MAX_VERTICES = MAX_CORNERS * 3;
 
@@ -211,30 +191,6 @@ function createShapeMesh(grid) {
 	const mesh = new THREE.Mesh(geometry, material);
 	mesh.frustumCulled = false;
 	mesh.renderOrder = 1;
-	return mesh;
-}
-
-function createDiscMesh(around) {
-	const geometry = new THREE.BufferGeometry();
-	const position = new THREE.BufferAttribute(new Float32Array((around + 1) * 3), 3);
-	const color = new THREE.BufferAttribute(new Float32Array((around + 1) * 3), 3);
-	position.setUsage(THREE.DynamicDrawUsage);
-	color.setUsage(THREE.DynamicDrawUsage);
-	const index = [];
-	for (let u = 0; u < around; u++) index.push(0, 1 + u, 1 + ((u + 1) % around));
-	geometry.setIndex(index);
-	geometry.setAttribute('position', position);
-	geometry.setAttribute('color', color);
-	const material = new THREE.MeshBasicMaterial({
-		vertexColors: true,
-		side: THREE.DoubleSide,
-		transparent: true,
-		depthWrite: false,
-		depthTest: false,
-	});
-	const mesh = new THREE.Mesh(geometry, material);
-	mesh.frustumCulled = false;
-	mesh.renderOrder = 2;
 	return mesh;
 }
 
@@ -297,7 +253,7 @@ function updateHueMesh(mesh, hue) {
 	writeFan(mesh, [0, 0, 0], [pure, [1, 1, 1]], [0, 0, 0], [pure.map(srgbToLinear), [1, 1, 1]]);
 }
 
-function createScene(canvas, ortho) {
+function createScene(canvas) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 	renderer.setClearColor(0x000000, 0);
 	const scene = new THREE.Scene();
@@ -310,36 +266,22 @@ function createScene(canvas, ortho) {
 	const sliceMesh = createFanMesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }));
 	world.add(sliceMesh);
 
-	let hueMesh = null;
-	let discMesh = null;
-	if (ortho) {
-		discMesh = createDiscMesh(DISC_AROUND);
-		world.add(discMesh);
-	} else {
-		hueMesh = createFanMesh(
-			new THREE.MeshBasicMaterial({
-				vertexColors: true,
-				side: THREE.DoubleSide,
-				transparent: true,
-				opacity: HUE_OPACITY,
-				depthWrite: false,
-			})
-		);
-		world.add(hueMesh);
-	}
+	const hueMesh = createFanMesh(
+		new THREE.MeshBasicMaterial({
+			vertexColors: true,
+			side: THREE.DoubleSide,
+			transparent: true,
+			opacity: HUE_OPACITY,
+			depthWrite: false,
+		})
+	);
+	world.add(hueMesh);
 
-	let camera;
-	if (ortho) {
-		camera = new THREE.OrthographicCamera(-0.9, 0.9, 0.9, -0.9, 0.1, 20);
-		camera.position.set(3, 3, 3);
-		camera.lookAt(0, 0, 0);
-	} else {
-		camera = new THREE.PerspectiveCamera(36, 1, 0.1, 50);
-		// Stand the cube on its gray diagonal so lightness runs vertically.
-		world.quaternion.setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
-	}
+	const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 50);
+	// Stand the cube on its gray diagonal so lightness runs vertically.
+	world.quaternion.setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
 
-	return { renderer, scene, camera, world, sliceMesh, hueMesh, discMesh, lines };
+	return { renderer, scene, camera, world, sliceMesh, hueMesh, lines };
 }
 
 export function initCube() {
@@ -356,27 +298,27 @@ export function initCube() {
 	const centerValue = document.getElementById('cube-center-value');
 	const spaceChip = document.getElementById('cube-space-chip');
 	const levelChip = document.getElementById('cube-level-chip');
-	const explainTitle = document.getElementById('cube-explain-title');
-	const explainText = document.getElementById('cube-explain-text');
-	const explainNote = document.getElementById('cube-explain-note');
-	const badge = document.getElementById('cube-axis-badge');
-	const formula = document.getElementById('cube-formula');
-	const facts = document.getElementById('cube-facts');
 	const rotateToggle = document.getElementById('cube-rotate-toggle');
 	const replayBtn = document.getElementById('cube-replay');
 	const spaceSeg = document.getElementById('space-seg');
 	const spaceButtons = Array.from(spaceSeg.querySelectorAll('[data-space]'));
 	const modeSeg = document.getElementById('cube-mode');
 	const modeButtons = Array.from(modeSeg.querySelectorAll('[data-mode]'));
-	const pickerSubtitle = document.getElementById('picker-subtitle');
 
 	const stageCanvas = document.getElementById('cube-canvas');
 	const stage = document.getElementById('cube-stage');
-	const pickerCanvas = document.getElementById('picker-canvas');
-	const pickerStage = document.getElementById('picker-stage');
 
-	const main = createScene(stageCanvas, false);
-	const picker = createScene(pickerCanvas, true);
+	const pickerHCanvas = document.getElementById('picker-h-canvas');
+	const pickerVCanvas = document.getElementById('picker-v-canvas');
+	const pickerSubtitle = document.getElementById('picker-subtitle');
+	const pickerHLabel = document.getElementById('picker-h-label');
+	const pickerVLabel = document.getElementById('picker-v-label');
+	const pickerSwatch = document.getElementById('picker-swatch');
+	const pickerHex = document.getElementById('picker-hex');
+	const pickerRgb = document.getElementById('picker-rgb');
+	const pickerMeta = document.getElementById('picker-meta');
+
+	const main = createScene(stageCanvas);
 
 	const grids = new Map();
 	function getGrid(shape) {
@@ -394,12 +336,13 @@ export function initCube() {
 	const state = {
 		space: 'hsi',
 		hue: 180 / 360,
+		saturation: 1,
 		level: 0.5,
 		autoRotate: !reducedMotion.matches,
 		mode: 'cube',
 	};
 
-	// The scene is always a blend of shape morph.a and morph.b at morph.t.
+	// The 3D stage is always a blend of shape morph.a and morph.b at morph.t.
 	// Settled states keep a === b and t === 1; a cube↔ideal toggle or a space
 	// change while ideal starts a new pair and animates t toward 1 (0 reverses).
 	const morph = {
@@ -440,10 +383,6 @@ export function initCube() {
 		return wa * (1 - morph.t) + wb * morph.t;
 	}
 
-	function idealShape() {
-		return morph.b === 'cube' ? morph.a : morph.b;
-	}
-
 	function writeShape() {
 		const position = shapeMesh.geometry.getAttribute('position');
 		const color = shapeMesh.geometry.getAttribute('color');
@@ -472,35 +411,6 @@ export function initCube() {
 		position.needsUpdate = true;
 	}
 
-	const lin = (c) => srgbToLinear(clamp01(c / 255));
-
-	function writeDisc() {
-		const shape = idealShape();
-		if (shape === 'cube') return;
-		const level = state.level;
-		const position = picker.discMesh.geometry.getAttribute('position');
-		const color = picker.discMesh.geometry.getAttribute('color');
-
-		const center = shapeCenterRgb(shape, level);
-		position.setXYZ(0, level - 0.5, level - 0.5, level - 0.5);
-		color.setXYZ(0, lin(center[0]), lin(center[1]), lin(center[2]));
-
-		for (let u = 0; u < DISC_AROUND; u++) {
-			const theta = (u / DISC_AROUND) * TAU;
-			const polar = shapePolar(shape, level, theta);
-			const { dir, radius, rgb } = polar;
-			position.setXYZ(
-				u + 1,
-				level + radius * dir[0] - 0.5,
-				level + radius * dir[1] - 0.5,
-				level + radius * dir[2] - 0.5
-			);
-			color.setXYZ(u + 1, lin(rgb[0]), lin(rgb[1]), lin(rgb[2]));
-		}
-		position.needsUpdate = true;
-		color.needsUpdate = true;
-	}
-
 	function applyMorphVisuals() {
 		const cw = cubeWeight();
 		const hasCube = cw > 0.004;
@@ -523,17 +433,6 @@ export function initCube() {
 		ringMesh.visible = hasSolid;
 		ringMesh.material.opacity = hasSolid ? clamp01(1 - cw) : 0;
 		if (hasSolid) writeRing();
-
-		picker.lines.visible = hasCube;
-		picker.lines.material.opacity = CUBE_LINE_OPACITY * cw;
-
-		picker.sliceMesh.visible = hasCube;
-		picker.sliceMesh.material.opacity = cw;
-		picker.sliceMesh.material.depthWrite = cw > 0.5;
-
-		picker.discMesh.visible = hasSolid;
-		picker.discMesh.material.opacity = hasSolid ? clamp01(1 - cw) : 0;
-		if (hasSolid) writeDisc();
 	}
 
 	function settleMorph() {
@@ -556,7 +455,7 @@ export function initCube() {
 			morph.targetT = target;
 			settleMorph();
 			applyMorphVisuals();
-			drawPicker();
+			paintPickers();
 			invalidate();
 			return;
 		}
@@ -591,7 +490,7 @@ export function initCube() {
 		morph.targetT = 1;
 		morph.animating = false;
 		applyMorphVisuals();
-		drawPicker();
+		paintPickers();
 		animateT(1);
 	}
 
@@ -604,11 +503,397 @@ export function initCube() {
 		morph.fromT = 0;
 		morph.targetT = 1;
 		applyMorphVisuals();
-		drawPicker();
+		paintPickers();
 		animateT(1);
 	}
 
-	// ── Rendering ────────────────────────────────────────────────────────────
+	// ── 2D slice pickers ─────────────────────────────────────────────────────
+	// Both pickers are rasterised from the same slice math the stage uses:
+	//   horizontal → level cut viewed down the gray diagonal (hue = angle,
+	//                saturation = radial fraction)
+	//   vertical   → constant-hue slice (level on the vertical axis, saturation
+	//                outward from the gray axis)
+	// Raw cube slices show the actual cube colors; ideal mode shows the ideal
+	// solid's colors. During a morph the two shapes cross-fade.
+
+	let pickerSize = 0;
+	let pickerScale = 1;
+	let pickerSamples = null;
+	const layerCache = { h: new Map(), v: new Map() };
+
+	function buildPickerSamples(size) {
+		const n = size * size;
+		const radii = new Float32Array(n);
+		const hues = new Float32Array(n);
+		let p = 0;
+		for (let y = 0; y < size; y++) {
+			const v = ((y + 0.5) / size * 2 - 1) * HORIZ_HALF;
+			for (let x = 0; x < size; x++, p++) {
+				const u = ((x + 0.5) / size * 2 - 1) * HORIZ_HALF;
+				radii[p] = Math.hypot(u, v);
+				let turn = Math.atan2(u, -v) / TAU;
+				if (turn < 0) turn += 1;
+				hues[p] = turn;
+			}
+		}
+		pickerSamples = { radii, hues };
+	}
+
+	function currentLayers() {
+		if (!morph.animating) return [{ shape: morph.b, alpha: 1 }];
+		return [
+			{ shape: morph.a, alpha: 1 - morph.t },
+			{ shape: morph.b, alpha: morph.t },
+		].filter((layer) => layer.alpha > 0.002);
+	}
+
+	function makeLayerCanvas() {
+		const canvas = document.createElement('canvas');
+		canvas.width = pickerSize;
+		canvas.height = pickerSize;
+		return canvas;
+	}
+
+	function renderHorizontalLayer(shape, space, level, hueDeg) {
+		const size = pickerSize;
+		const canvas = makeLayerCanvas();
+		const ctx = canvas.getContext('2d');
+		const image = ctx.createImageData(size, size);
+		const data = image.data;
+		const lv = clamp01(level);
+		const gray = lv * 255;
+		const radii = new Float32Array(HUE_STEPS);
+		const colors = new Float32Array(HUE_STEPS * 3);
+		let maxRadius = 0;
+		// Boundary lookup by hue (0.5° steps): each pixel only needs angle → s.
+		for (let i = 0; i < HUE_STEPS; i++) {
+			const boundary = sliceBoundary(shape, lv, (i / HUE_STEPS) * 360, space);
+			radii[i] = boundary.radius;
+			colors[i * 3] = boundary.rgb[0];
+			colors[i * 3 + 1] = boundary.rgb[1];
+			colors[i * 3 + 2] = boundary.rgb[2];
+			if (boundary.radius > maxRadius) maxRadius = boundary.radius;
+		}
+		// For a raw cube slice the boundary color is the hue's actual RGB, and
+		// mixing it with the gray center reproduces the color at every point.
+		const pxPerWorld = size / (2 * HORIZ_HALF);
+		const n = size * size;
+		const { radii: pixelRadii, hues } = pickerSamples;
+		for (let p = 0; p < n; p++) {
+			const r = pixelRadii[p];
+			if (r > maxRadius + 0.6 / pxPerWorld) continue;
+			const h = hues[p] * HUE_STEPS;
+			const i0 = Math.floor(h) % HUE_STEPS;
+			const i1 = (i0 + 1) % HUE_STEPS;
+			const f = h - Math.floor(h);
+			const rad = radii[i0] + (radii[i1] - radii[i0]) * f;
+			const edge = (rad - r) * pxPerWorld;
+			if (edge < -0.5) continue;
+			const alpha = edge >= 0.5 ? 255 : Math.round(clamp01(edge + 0.5) * 255);
+			if (alpha <= 0) continue;
+			const s = rad > 1e-9 ? Math.min(1, r / rad) : 0;
+			const o = p * 4;
+			for (let c = 0; c < 3; c++) {
+				const base = i0 * 3 + c;
+				const next = i1 * 3 + c;
+				const boundaryChannel = colors[base] + (colors[next] - colors[base]) * f;
+				data[o + c] = gray + (boundaryChannel - gray) * s;
+			}
+			data[o + 3] = alpha;
+		}
+		ctx.putImageData(image, 0, 0);
+		return canvas;
+	}
+
+	function renderVerticalLayer(shape, space, hueDeg) {
+		const size = pickerSize;
+		const canvas = makeLayerCanvas();
+		const ctx = canvas.getContext('2d');
+		const image = ctx.createImageData(size, size);
+		const data = image.data;
+		const pxPerWorld = size / VERT_SPAN;
+		for (let y = 0; y < size; y++) {
+			const level = VERT_Y_MAX - ((y + 0.5) / size) * VERT_SPAN;
+			// Soft row coverage where the solid ends at level 0 (black) and 1 (white).
+			const edgeY = Math.min((1 - level) * pxPerWorld, level * pxPerWorld);
+			if (edgeY < -0.5) continue;
+			const alphaY = clamp01(edgeY + 0.5);
+			if (alphaY <= 0) continue;
+			const lv = clamp01(level);
+			const boundary = sliceBoundary(shape, lv, hueDeg, space);
+			const rad = boundary.radius;
+			if (rad <= 1e-9) continue;
+			const gray = lv * 255;
+			const br = boundary.rgb;
+			for (let x = 0; x < size; x++) {
+				const worldX = VERT_X_MIN + ((x + 0.5) / size) * VERT_SPAN;
+				const edgeR = (rad - worldX) * pxPerWorld;
+				if (edgeR < -0.5) break;
+				const edgeL = worldX * pxPerWorld;
+				if (edgeL < -0.5) continue;
+				const alpha = Math.round(clamp01(Math.min(edgeR + 0.5, edgeL + 0.5)) * alphaY * 255);
+				if (alpha <= 0) continue;
+				const s = Math.min(1, Math.max(0, worldX / rad));
+				const o = (y * size + x) * 4;
+				data[o] = gray + (br[0] - gray) * s;
+				data[o + 1] = gray + (br[1] - gray) * s;
+				data[o + 2] = gray + (br[2] - gray) * s;
+				data[o + 3] = alpha;
+			}
+		}
+		ctx.putImageData(image, 0, 0);
+		return canvas;
+	}
+
+	function getLayerCanvas(viewKey, key, render) {
+		const cache = layerCache[viewKey];
+		const hit = cache.get(key);
+		if (hit) {
+			cache.delete(key);
+			cache.set(key, hit);
+			return hit;
+		}
+		const canvas = render();
+		cache.set(key, canvas);
+		if (cache.size > MAX_LAYER_CACHE) cache.delete(cache.keys().next().value);
+		return canvas;
+	}
+
+	function horizontalToPixel(radius, hueDeg) {
+		const rad = (hueDeg * Math.PI) / 180;
+		const u = radius * Math.sin(rad);
+		const v = -radius * Math.cos(rad);
+		return [
+			(u + HORIZ_HALF) / (2 * HORIZ_HALF) * pickerSize,
+			(v + HORIZ_HALF) / (2 * HORIZ_HALF) * pickerSize,
+		];
+	}
+
+	function verticalToPixel(radius, level) {
+		return [
+			(radius - VERT_X_MIN) / VERT_SPAN * pickerSize,
+			(VERT_Y_MAX - level) / VERT_SPAN * pickerSize,
+		];
+	}
+
+	function drawOutline(ctx, viewKey, shape, space) {
+		const hueDeg = state.hue * 360;
+		ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+		ctx.lineWidth = Math.max(1, pickerScale);
+		ctx.beginPath();
+		if (viewKey === 'h') {
+			for (let i = 0; i <= 180; i++) {
+				const hue = (i / 180) * 360;
+				const radius = sliceBoundary(shape, state.level, hue, space).radius;
+				const [x, y] = horizontalToPixel(radius, hue);
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			}
+			ctx.closePath();
+		} else {
+			for (let i = 0; i <= 64; i++) {
+				const level = i / 64;
+				const radius = sliceBoundary(shape, level, hueDeg, space).radius;
+				const [x, y] = verticalToPixel(radius, level);
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			}
+			const [axisTopX, axisTopY] = verticalToPixel(0, 1);
+			const [axisBottomX, axisBottomY] = verticalToPixel(0, 0);
+			ctx.lineTo(axisTopX, axisTopY);
+			ctx.lineTo(axisBottomX, axisBottomY);
+			ctx.closePath();
+		}
+		ctx.stroke();
+	}
+
+	function drawMarker(ctx, viewKey, shape, space) {
+		const hueDeg = state.hue * 360;
+		const level = clamp01(state.level);
+		const sat = clamp01(state.saturation);
+		const radius = sliceBoundary(shape, level, hueDeg, space).radius * sat;
+		const [x, y] =
+			viewKey === 'h'
+				? horizontalToPixel(radius, hueDeg)
+				: verticalToPixel(radius, level);
+		const r = 6 * pickerScale;
+		ctx.beginPath();
+		ctx.arc(x, y, r, 0, TAU);
+		ctx.lineWidth = 4 * pickerScale;
+		ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+		ctx.stroke();
+		ctx.lineWidth = 2 * pickerScale;
+		ctx.strokeStyle = '#ffffff';
+		ctx.stroke();
+	}
+
+	function paintView(viewKey, canvas, layers) {
+		const ctx = canvas.getContext('2d');
+		const size = pickerSize;
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, size, size);
+		const hueDeg = state.hue * 360;
+		for (const layer of layers) {
+			const shape = layer.shape;
+			const space = state.space;
+			const layerCanvas =
+				viewKey === 'h'
+					? getLayerCanvas('h', `h|${shape}|${shape === 'cube' ? space : ''}|${state.level.toFixed(5)}`, () =>
+							renderHorizontalLayer(shape, space, state.level)
+						)
+					: getLayerCanvas('v', `v|${shape}|${shape === 'cube' ? space : ''}|${hueDeg.toFixed(2)}`, () =>
+							renderVerticalLayer(shape, space, hueDeg)
+						);
+			ctx.globalAlpha = layer.alpha;
+			ctx.drawImage(layerCanvas, 0, 0);
+		}
+		for (const layer of layers) {
+			ctx.globalAlpha = layer.alpha;
+			drawOutline(ctx, viewKey, layer.shape, state.space);
+			drawMarker(ctx, viewKey, layer.shape, state.space);
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	function paintPickers() {
+		if (!pickerSize || !pickerSamples) return;
+		const layers = currentLayers();
+		paintView('h', pickerHCanvas, layers);
+		paintView('v', pickerVCanvas, layers);
+	}
+
+	function resizePickers() {
+		const cssWidth = pickerHCanvas.clientWidth;
+		if (!cssWidth) return;
+		const dpr = Math.min(window.devicePixelRatio || 1, 2);
+		const size = Math.min(240, Math.max(160, Math.round(cssWidth * dpr)));
+		pickerScale = size / cssWidth;
+		if (size !== pickerSize) {
+			pickerSize = size;
+			for (const canvas of [pickerHCanvas, pickerVCanvas]) {
+				canvas.width = size;
+				canvas.height = size;
+			}
+			buildPickerSamples(size);
+			layerCache.h.clear();
+			layerCache.v.clear();
+			// Resizing clears the canvases; cached layer bitmaps are size-bound.
+		}
+		paintPickers();
+	}
+
+	function pickedColor() {
+		return sliceColor(targetShape(), state.saturation, state.level, state.hue * 360, state.space);
+	}
+
+	function updatePickerReadout() {
+		const space = SPACES[state.space];
+		const rgb = pickedColor();
+		const hex = rgbToHex(rgb).toUpperCase();
+		const r = Math.round(clamp(rgb[0], 0, 255));
+		const g = Math.round(clamp(rgb[1], 0, 255));
+		const b = Math.round(clamp(rgb[2], 0, 255));
+		pickerSwatch.style.background = hex;
+		pickerHex.textContent = hex;
+		pickerRgb.textContent = `rgb(${r}, ${g}, ${b})`;
+		pickerMeta.textContent = `H ${Math.round(state.hue * 360)}° · S ${Math.round(state.saturation * 100)}% · ${space.symbol} ${state.level.toFixed(2)}`;
+	}
+
+	function syncHueSlider() {
+		hueSlider.value = String(Math.round(state.hue * 360));
+	}
+
+	function syncLevelSlider() {
+		levelSlider.value = String(Math.round(state.level * 1000));
+	}
+
+	function pickHorizontal(event) {
+		const rect = pickerHCanvas.getBoundingClientRect();
+		const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+		const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+		const u = (nx * 2 - 1) * HORIZ_HALF;
+		const v = (ny * 2 - 1) * HORIZ_HALF;
+		const r = Math.hypot(u, v);
+		const hueDeg = r < 1e-6 ? state.hue * 360 : ((Math.atan2(u, -v) * 180) / Math.PI + 360) % 360;
+		const boundary = sliceBoundary(targetShape(), state.level, hueDeg, state.space).radius;
+		state.hue = hueDeg / 360;
+		state.saturation = boundary > 1e-9 ? clamp01(r / boundary) : 0;
+		syncHueSlider();
+		applyHue();
+		updateUI();
+	}
+
+	function pickVertical(event) {
+		const rect = pickerVCanvas.getBoundingClientRect();
+		const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+		const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+		const worldX = VERT_X_MIN + nx * VERT_SPAN;
+		const level = clamp01(VERT_Y_MAX - ny * VERT_SPAN);
+		const boundary = sliceBoundary(targetShape(), level, state.hue * 360, state.space).radius;
+		state.level = level;
+		state.saturation = boundary > 1e-9 ? clamp01(Math.max(0, worldX) / boundary) : 0;
+		syncLevelSlider();
+		applySlice();
+		updateUI();
+	}
+
+	function bindPickerPointer(canvas, pick) {
+		let active = null;
+		canvas.addEventListener('pointerdown', (event) => {
+			if (event.pointerType === 'mouse' && event.button !== 0) return;
+			active = event.pointerId;
+			canvas.setPointerCapture?.(event.pointerId);
+			canvas.classList.add('is-dragging');
+			pick(event);
+			event.preventDefault();
+		});
+		canvas.addEventListener('pointermove', (event) => {
+			if (active !== event.pointerId) return;
+			pick(event);
+		});
+		const end = (event) => {
+			if (active !== event.pointerId) return;
+			active = null;
+			canvas.releasePointerCapture?.(event.pointerId);
+			canvas.classList.remove('is-dragging');
+		};
+		canvas.addEventListener('pointerup', end);
+		canvas.addEventListener('pointercancel', end);
+	}
+
+	function nudgeHorizontal(event) {
+		const hueStep = event.shiftKey ? 10 : 1;
+		const satStep = event.shiftKey ? 0.1 : 0.02;
+		let handled = true;
+		if (event.key === 'ArrowLeft') state.hue = (((state.hue * 360 - hueStep) % 360) + 360) % 360 / 360;
+		else if (event.key === 'ArrowRight') state.hue = (((state.hue * 360 + hueStep) % 360) + 360) % 360 / 360;
+		else if (event.key === 'ArrowUp') state.saturation = clamp01(state.saturation + satStep);
+		else if (event.key === 'ArrowDown') state.saturation = clamp01(state.saturation - satStep);
+		else handled = false;
+		if (!handled) return;
+		event.preventDefault();
+		syncHueSlider();
+		applyHue();
+		updateUI();
+	}
+
+	function nudgeVertical(event) {
+		const levelStep = event.shiftKey ? 0.1 : 0.01;
+		const satStep = event.shiftKey ? 0.1 : 0.02;
+		let handled = true;
+		if (event.key === 'ArrowUp') state.level = clamp01(state.level + levelStep);
+		else if (event.key === 'ArrowDown') state.level = clamp01(state.level - levelStep);
+		else if (event.key === 'ArrowRight') state.saturation = clamp01(state.saturation + satStep);
+		else if (event.key === 'ArrowLeft') state.saturation = clamp01(state.saturation - satStep);
+		else handled = false;
+		if (!handled) return;
+		event.preventDefault();
+		syncLevelSlider();
+		applySlice();
+		updateUI();
+	}
+
+	// ── 3D rendering ─────────────────────────────────────────────────────────
 
 	function resizeMain() {
 		const width = stage.clientWidth;
@@ -660,7 +945,7 @@ export function initCube() {
 			morph.t = morph.fromT + (morph.targetT - morph.fromT) * ease;
 			if (k >= 1) settleMorph();
 			applyMorphVisuals();
-			drawPicker();
+			paintPickers();
 			dirty = true;
 		}
 
@@ -678,46 +963,14 @@ export function initCube() {
 		scheduleFrame();
 	}
 
-	function resizePicker() {
-		const width = pickerStage.clientWidth;
-		const height = pickerStage.clientHeight;
-		if (!width || !height) return;
-		picker.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-		picker.renderer.setSize(width, height, false);
-		const aspect = width / height;
-		const halfH = 0.9;
-		picker.camera.left = -halfH * aspect;
-		picker.camera.right = halfH * aspect;
-		picker.camera.top = halfH;
-		picker.camera.bottom = -halfH;
-		picker.camera.updateProjectionMatrix();
-		drawPicker();
-	}
-
-	function drawPicker() {
-		picker.renderer.render(picker.scene, picker.camera);
-	}
-
 	// ── State → UI ───────────────────────────────────────────────────────────
 
 	function applySlice() {
 		updateSliceMesh(main.sliceMesh, state.space, state.level);
-		updateSliceMesh(picker.sliceMesh, state.space, state.level);
 	}
 
 	function applyHue() {
 		updateHueMesh(main.hueMesh, state.hue);
-	}
-
-	function setFacts(items) {
-		facts.replaceChildren(
-			...items.map((fact) => {
-				const span = document.createElement('span');
-				span.className = 'fact';
-				span.textContent = fact;
-				return span;
-			})
-		);
 	}
 
 	function syncModeControls() {
@@ -749,12 +1002,9 @@ export function initCube() {
 
 		spaceChip.textContent = ideal ? `${space.name} ${solid}` : `${space.name} · ${space.axis}`;
 		levelChip.textContent = `${space.symbol} = ${level.toFixed(2)}`;
-		explainTitle.textContent = ideal ? space.ideal.title : space.title;
-		explainText.textContent = ideal ? space.ideal.text : space.text;
-		explainNote.textContent = ideal ? IDEAL_EXPLAIN_NOTE : CUBE_EXPLAIN_NOTE;
-		badge.textContent = ideal ? space.ideal.solid : space.name;
-		formula.textContent = space.formula;
-		setFacts(ideal ? space.ideal.facts : space.facts);
+		pickerSubtitle.textContent = ideal ? `ideal ${solid}` : 'raw cube slices';
+		pickerHLabel.textContent = `${space.symbol} = ${level.toFixed(2)}`;
+		pickerVLabel.textContent = `${hueDeg}°`;
 
 		stageCanvas.setAttribute(
 			'aria-label',
@@ -762,14 +1012,14 @@ export function initCube() {
 				? `Interactive 3D ideal ${space.name} ${solid} showing the current ${space.axis.toLowerCase()} cut`
 				: 'Interactive 3D RGB cube showing the selected color space slice'
 		);
-		pickerCanvas.setAttribute(
+		pickerHCanvas.setAttribute(
 			'aria-label',
-			ideal
-				? `Level cut through the ideal ${space.name} ${solid} showing hue and saturation`
-				: 'Orthographic view of the slice looking down the cube diagonal'
+			`${ideal ? `Horizontal level cut through the ideal ${space.name} ${solid}` : `Horizontal level cut through the RGB cube for ${space.name}`}. Click or drag to pick hue and saturation. Arrow keys: left and right change hue, up and down change saturation.`
 		);
-		pickerSubtitle.textContent = ideal ? 'level cut through the ideal solid' : 'along the gray diagonal';
-
+		pickerVCanvas.setAttribute(
+			'aria-label',
+			`${ideal ? `Vertical constant-hue slice through the ideal ${space.name} ${solid}` : `Vertical constant-hue triangle through the RGB cube for ${space.name}`}. Click or drag to pick ${space.axis.toLowerCase()} and saturation. Arrow keys: up and down change ${space.axis.toLowerCase()}, left and right change saturation.`
+		);
 		levelSlider.style.setProperty('--track', space.track(hueHex));
 
 		spaceButtons.forEach((button) => {
@@ -780,7 +1030,8 @@ export function initCube() {
 		syncModeControls();
 
 		applyMorphVisuals();
-		drawPicker();
+		paintPickers();
+		updatePickerReadout();
 		invalidate();
 	}
 
@@ -840,7 +1091,7 @@ export function initCube() {
 			morph.t = morph.targetT;
 			settleMorph();
 			applyMorphVisuals();
-			drawPicker();
+			paintPickers();
 			dirty = true;
 		}
 		syncModeControls();
@@ -850,6 +1101,11 @@ export function initCube() {
 		}
 	};
 	reducedMotion.addEventListener?.('change', onMotionChange);
+
+	bindPickerPointer(pickerHCanvas, pickHorizontal);
+	bindPickerPointer(pickerVCanvas, pickVertical);
+	pickerHCanvas.addEventListener('keydown', nudgeHorizontal);
+	pickerVCanvas.addEventListener('keydown', nudgeVertical);
 
 	stageCanvas.addEventListener('pointerdown', (event) => {
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -891,7 +1147,7 @@ export function initCube() {
 	});
 
 	new ResizeObserver(resizeMain).observe(stage);
-	new ResizeObserver(resizePicker).observe(pickerStage);
+	new ResizeObserver(resizePickers).observe(pickerHCanvas);
 
 	// Pause the animation loop while the cube is scrolled out of view.
 	if ('IntersectionObserver' in window) {
@@ -912,7 +1168,7 @@ export function initCube() {
 	applyHue();
 	updateUI();
 	resizeMain();
-	resizePicker();
+	resizePickers();
 
 	return {
 		setActive(active) {

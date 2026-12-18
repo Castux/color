@@ -8,6 +8,8 @@ import {
 	cubeRadius,
 	solidRadius,
 	solidRgb,
+	sliceBoundary,
+	sliceColor,
 	shapePolar,
 	shapeCenterRgb,
 	buildShapeGrid,
@@ -97,6 +99,71 @@ test('shapeCenterRgb stays on the gray diagonal', () => {
 	closeArray(shapeCenterRgb('hsl', 0.5), [127.5, 127.5, 127.5]);
 	closeArray(shapeCenterRgb('hsl', 0), [0, 0, 0]);
 	closeArray(shapeCenterRgb('hsv', 1), [255, 255, 255]);
+});
+
+test('sliceColor returns the gray axis at zero saturation and raw cube colors at the rim', () => {
+	for (const space of ['hsi', 'hsv', 'hsl']) {
+		closeArray(sliceColor('cube', 0, 0.5, 137, space), [127.5, 127.5, 127.5]);
+	}
+	closeArray(sliceColor('cube', 1, 1 / 3, 0, 'hsi'), [255, 0, 0]);
+	closeArray(sliceColor('cube', 0.5, 1 / 3, 0, 'hsi'), [170, 42.5, 42.5]);
+	closeArray(sliceColor('cube', 1, 0.5, 180, 'hsi'), [0, 191.25, 191.25]);
+
+	closeArray(sliceColor('cube', 1, 0.5, 0, 'hsv'), [127.5, 0, 0]);
+	closeArray(sliceColor('cube', 0.5, 0.5, 0, 'hsv'), [127.5, 63.75, 63.75]);
+	closeArray(sliceColor('cube', 1, 1, 120, 'hsv'), [0, 255, 0]);
+
+	closeArray(sliceColor('cube', 1, 0.5, 180, 'hsl'), [0, 255, 255]);
+	closeArray(sliceColor('cube', 1, 0.25, 0, 'hsl'), [127.5, 0, 0]);
+});
+
+test('sliceColor returns ideal solid colors matching their formulas', () => {
+	closeArray(sliceColor('hsi', 1, 0.5, 0), [255, 0, 0]);
+	closeArray(sliceColor('hsi', 0.5, 0.5, 180), [63.75, 191.25, 191.25]);
+	closeArray(sliceColor('hsv', 1, 0.5, 120), [0, 127.5, 0]);
+	closeArray(sliceColor('hsv', 0, 1, 45), [255, 255, 255]);
+	closeArray(sliceColor('hsl', 1, 0.5, 240), [0, 0, 255]);
+	closeArray(sliceColor('hsl', 1, 0, 0), [0, 0, 0]);
+});
+
+test('sliceBoundary projects raw HSV and HSL folded slices and sizes ideal solids', () => {
+	// Raw HSI is the planar cube cut; hue 0 at i = 1/2 hits (1, .25, .25).
+	const hsi = sliceBoundary('cube', 0.5, 0, 'hsi');
+	close(hsi.radius, Math.sqrt(0.375));
+	closeArray(hsi.rgb, [255, 63.75, 63.75]);
+
+	// Raw HSV folds the cube faces: at v = 1/2 the red rim is half as wide as
+	// at full value, and the projected vector has length √(1/6).
+	const hsv = sliceBoundary('cube', 0.5, 0, 'hsv');
+	close(hsv.radius, Math.sqrt(1 / 6));
+	closeArray(hsv.rgb, [127.5, 0, 0]);
+	const hsvFull = sliceBoundary('cube', 1, 0, 'hsv');
+	close(hsvFull.radius, Math.sqrt(2 / 3));
+
+	// Raw HSL peaks at l = 1/2 and collapses at both ends.
+	close(sliceBoundary('cube', 0.5, 180, 'hsl').radius, Math.sqrt(2 / 3));
+	close(sliceBoundary('cube', 0.25, 180, 'hsl').radius, Math.sqrt(2 / 3) * 0.5);
+	close(sliceBoundary('cube', 0, 0, 'hsl').radius, 0);
+	close(sliceBoundary('cube', 1, 0, 'hsl').radius, 0);
+
+	// Ideal solids: constant cylinder, linear cone, bicone.
+	close(sliceBoundary('hsi', 0.25, 0).radius, SOLID_RADIUS);
+	close(sliceBoundary('hsv', 0.25, 0).radius, SOLID_RADIUS * 0.25);
+	close(sliceBoundary('hsl', 0.25, 0).radius, SOLID_RADIUS * 0.5);
+	close(sliceBoundary('hsl', 0.75, 0).radius, SOLID_RADIUS * 0.5);
+});
+
+test('slice sampling wraps hue and clamps level and saturation', () => {
+	const a = sliceBoundary('cube', 0.5, 30, 'hsv');
+	const b = sliceBoundary('cube', 0.5, 390, 'hsv');
+	const c = sliceBoundary('cube', 0.5, -330, 'hsv');
+	assert.deepEqual(a, b);
+	assert.deepEqual(a, c);
+	closeArray(sliceColor('cube', 0.6, 0.5, 10, 'hsv'), [127.5, 63.75, 51]);
+	closeArray(sliceColor('cube', 2, 0.5, 10, 'hsv'), [127.5, 21.25, 0]);
+	closeArray(sliceColor('cube', -1, 0.5, 10, 'hsv'), [127.5, 127.5, 127.5]);
+	closeArray(sliceColor('cube', 1, 2, 10, 'hsv'), [255, 42.5, 0]);
+	closeArray(sliceColor('hsl', 1, 0.5, 0), [255, 0, 0]);
 });
 
 test('buildShapeGrid produces a capped grid of the expected dimensions', () => {
