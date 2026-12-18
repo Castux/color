@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TAU } from '../js/color.js';
+import {
+	SOLID_RADIUS,
+	direction,
+	hueAt,
+	cubeRadius,
+	solidRadius,
+	solidRgb,
+	shapePolar,
+	shapeCenterRgb,
+	buildShapeGrid,
+	gridIndex,
+	blendGrids,
+} from '../js/ideal-shapes.js';
+
+const close = (actual, expected, eps = 1e-9) => {
+	assert.ok(Math.abs(actual - expected) <= eps, `expected ${actual} to be within ${eps} of ${expected}`);
+};
+
+const closeArray = (actual, expected, eps = 1e-9) => {
+	assert.equal(actual.length, expected.length);
+	for (let i = 0; i < expected.length; i++) close(actual[i], expected[i], eps);
+};
+
+test('direction lies in the plane perpendicular to the gray diagonal and has unit length', () => {
+	for (const theta of [0, Math.PI / 6, Math.PI / 2, 2.3, Math.PI, 5.1]) {
+		const dir = direction(theta);
+		close(dir[0] + dir[1] + dir[2], 0, 1e-12);
+		close(Math.hypot(dir[0], dir[1], dir[2]), 1, 1e-12);
+	}
+	closeArray(direction(0), [1 / Math.SQRT2, -1 / Math.SQRT2, 0]);
+	closeArray(direction(Math.PI / 2), [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)]);
+});
+
+test('hueAt maps the plane angle so pure red sits at 30 degrees', () => {
+	close(hueAt(Math.PI / 6), 0);
+	close(hueAt(Math.PI / 6 + TAU / 3), 120);
+	close(hueAt(Math.PI / 6 - TAU / 12), 330);
+	close(hueAt(Math.PI / 6 + TAU), 0);
+});
+
+test('cubeRadius collapses to zero at black and white and matches the cube slice in between', () => {
+	const redAngle = Math.PI / 6;
+	for (const v of [0, 1]) {
+		close(cubeRadius(v, direction(redAngle)), 0);
+	}
+	// At i = 1/3 the slice is the triangle through pure red, green and blue.
+	const radius = cubeRadius(1 / 3, direction(redAngle));
+	close(radius, Math.sqrt(2 / 3));
+
+	const red = shapePolar('cube', 1 / 3, redAngle);
+	closeArray(red.rgb, [255, 0, 0], 1e-9);
+
+	// At i = 0.5 the slice is a regular hexagon: circumradius √2/2, inradius √(3/8).
+	close(cubeRadius(0.5, direction(0)), Math.SQRT1_2);
+	close(cubeRadius(0.5, direction(redAngle)), Math.sqrt(3 / 8));
+});
+
+test('solidRadius defines the cylinder, cone and bicone profiles', () => {
+	close(solidRadius('hsi', 0), SOLID_RADIUS);
+	close(solidRadius('hsi', 0.5), SOLID_RADIUS);
+	close(solidRadius('hsi', 1), SOLID_RADIUS);
+
+	close(solidRadius('hsv', 0), 0);
+	close(solidRadius('hsv', 0.5), SOLID_RADIUS * 0.5);
+	close(solidRadius('hsv', 1), SOLID_RADIUS);
+
+	for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+		close(solidRadius('hsl', v), solidRadius('hsl', 1 - v));
+	}
+	close(solidRadius('hsl', 0), 0);
+	close(solidRadius('hsl', 0.5), SOLID_RADIUS);
+	close(solidRadius('hsl', 1), 0);
+});
+
+test('solidRgb maps HSL and HSV solids to the expected colors', () => {
+	closeArray(solidRgb('hsl', 1, 0.5, 0), [255, 0, 0]);
+	closeArray(solidRgb('hsl', 1, 0.5, 120), [0, 255, 0]);
+	closeArray(solidRgb('hsl', 0, 0.25, 0), [63.75, 63.75, 63.75]);
+	closeArray(solidRgb('hsi', 1, 0, 0), [0, 0, 0]);
+	closeArray(solidRgb('hsi', 1, 1, 0), [255, 255, 255]);
+
+	// HSV keeps saturation 0 as white at full value (not 50% gray).
+	closeArray(solidRgb('hsv', 0, 1, 200), [255, 255, 255]);
+	closeArray(solidRgb('hsv', 1, 1, 120), [0, 255, 0]);
+	closeArray(solidRgb('hsv', 1, 0.5, 0), [127.5, 0, 0]);
+	closeArray(solidRgb('hsv', 0, 0, 0), [0, 0, 0]);
+	closeArray(solidRgb('hsv', 0.5, 1, 0), [255, 127.5, 127.5]);
+	// HSV(120°, 0.5, 0.5) → RGB (63.75, 127.5, 63.75).
+	closeArray(solidRgb('hsv', 0.5, 0.5, 120), [63.75, 127.5, 63.75]);
+});
+
+test('shapeCenterRgb stays on the gray diagonal', () => {
+	closeArray(shapeCenterRgb('cube', 0.5), [127.5, 127.5, 127.5]);
+	closeArray(shapeCenterRgb('hsl', 0.5), [127.5, 127.5, 127.5]);
+	closeArray(shapeCenterRgb('hsl', 0), [0, 0, 0]);
+	closeArray(shapeCenterRgb('hsv', 1), [255, 255, 255]);
+});
+
+test('buildShapeGrid produces a capped grid of the expected dimensions', () => {
+	const grid = buildShapeGrid('hsv', { around: 8, segments: 4 });
+	assert.equal(grid.rows, 7);
+	assert.equal(grid.positions.length, 7 * 8 * 3);
+	assert.equal(grid.colors.length, 7 * 8 * 3);
+
+	const vertex = (r, u) => {
+		const i = (r * 8 + u) * 3;
+		return Array.from(grid.positions.subarray(i, i + 3));
+	};
+
+	// Bottom/top center rows sit on the black and white cube corners.
+	for (let u = 0; u < 8; u++) {
+		closeArray(vertex(0, u), [-0.5, -0.5, -0.5]);
+		closeArray(vertex(6, u), [0.5, 0.5, 0.5]);
+	}
+
+	// Lateral rings follow the cone profile: radius R·v around the level center.
+	const dir0 = direction(0);
+	for (const [r, v] of [[1, 0], [2, 0.25], [3, 0.5], [4, 0.75], [5, 1]]) {
+		const radius = SOLID_RADIUS * v;
+		const actual = vertex(r, 0);
+		const expected = [
+			v - 0.5 + radius * dir0[0],
+			v - 0.5 + radius * dir0[1],
+			v - 0.5 + radius * dir0[2],
+		];
+		closeArray(actual, expected, 1e-6);
+	}
+});
+
+test('buildShapeGrid collapses the cube radius at the corners and matches cube boundary colors', () => {
+	const grid = buildShapeGrid('cube', { around: 12, segments: 6 });
+	// Row 3 is v = 1/3; u = 1 is 30°, where the slice hits pure red.
+	const r = 3;
+	const u = 1;
+	const i = (r * 12 + u) * 3;
+	assert.deepEqual(Array.from(grid.positions.subarray(i, i + 3)), [0.5, -0.5, -0.5]);
+	close(grid.colors[i], 1, 1e-9);
+	close(grid.colors[i + 1], 0, 1e-9);
+	close(grid.colors[i + 2], 0, 1e-9);
+
+	// At v = 0 and v = 1 every lateral point is the black or white cube corner.
+	for (const row of [1, 7]) {
+		const expected = row === 1 ? -0.5 : 0.5;
+		const j = (row * 12 + 5) * 3;
+		closeArray(Array.from(grid.positions.subarray(j, j + 3)), [expected, expected, expected], 1e-6);
+	}
+});
+
+test('HSI and HSL grids match their profiles at the level ring', () => {
+	for (const shape of ['hsi', 'hsl']) {
+		const grid = buildShapeGrid(shape, { around: 8, segments: 4 });
+		const dir0 = direction(0);
+		// v = 0.5 is lateral row 3; both solids are widest there.
+		const i = (3 * 8) * 3;
+		const radius = SOLID_RADIUS;
+		closeArray(
+			Array.from(grid.positions.subarray(i, i + 3)),
+			[radius * dir0[0], radius * dir0[1], radius * dir0[2]],
+			1e-6
+		);
+
+		// v = 1/4 (row 2) separates cylinder from bicone.
+		const j = (2 * 8) * 3;
+		const expectedRadius = shape === 'hsi' ? SOLID_RADIUS : SOLID_RADIUS * 0.5;
+		closeArray(
+			Array.from(grid.positions.subarray(j, j + 3)),
+			[-0.25 + expectedRadius * dir0[0], -0.25 + expectedRadius * dir0[1], -0.25 + expectedRadius * dir0[2]],
+			1e-6
+		);
+	}
+});
+
+test('gridIndex covers every quad with valid vertex indices', () => {
+	const rows = 5;
+	const around = 8;
+	const index = gridIndex(rows, around);
+	assert.equal(index.length, (rows - 1) * around * 6);
+	const max = rows * around - 1;
+	let seenMax = false;
+	for (const value of index) {
+		assert.ok(Number.isInteger(value) && value >= 0 && value <= max, `bad index ${value}`);
+		if (value === max) seenMax = true;
+	}
+	assert.ok(seenMax);
+	assert.equal(index.length / 6, (rows - 1) * around);
+});
+
+test('blendGrids interpolates positions and colors linearly', () => {
+	const a = { positions: new Float32Array([0, 2, 4]), colors: new Float32Array([1, 0, 0]) };
+	const b = { positions: new Float32Array([2, 4, 8]), colors: new Float32Array([0, 1, 0]) };
+	const positions = new Float32Array(3);
+	const colors = new Float32Array(3);
+
+	blendGrids(a, b, 0, positions, colors);
+	closeArray(Array.from(positions), [0, 2, 4]);
+	closeArray(Array.from(colors), [1, 0, 0]);
+
+	blendGrids(a, b, 1, positions, colors);
+	closeArray(Array.from(positions), [2, 4, 8]);
+	closeArray(Array.from(colors), [0, 1, 0]);
+
+	blendGrids(a, b, 0.25, positions, colors);
+	closeArray(Array.from(positions), [0.5, 2.5, 5]);
+	closeArray(Array.from(colors), [0.75, 0.25, 0]);
+});

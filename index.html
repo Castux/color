@@ -121,7 +121,7 @@
 					<div class="panel picker-card">
 						<div class="panel__head">
 							<h2>Picker</h2>
-							<span class="muted">along the gray diagonal</span>
+							<span class="muted" id="picker-subtitle">along the gray diagonal</span>
 						</div>
 						<div class="picker-canvas" id="picker-stage">
 							<canvas id="picker-canvas" role="img" aria-label="Orthographic view of the slice looking down the cube diagonal">Orthographic view of the selected color space slice.</canvas>
@@ -136,9 +136,18 @@
 								<span class="chip" id="cube-space-chip">HSI · Intensity</span>
 								<span class="chip chip--ghost" id="cube-level-chip">i = 0.50</span>
 							</div>
-							<button type="button" class="ghost-btn" id="cube-rotate-toggle" aria-pressed="true">
-								<i class="ghost-btn__dot"></i> Auto-rotate
-							</button>
+							<div class="stage-tools">
+								<div class="segmented segmented--sm" id="cube-mode" role="radiogroup" aria-label="Stage shape">
+									<button type="button" class="segmented__btn is-active" data-mode="cube" role="radio" aria-checked="true">Cube</button>
+									<button type="button" class="segmented__btn" data-mode="ideal" role="radio" aria-checked="false">Ideal</button>
+								</div>
+								<button type="button" class="ghost-btn" id="cube-replay" hidden aria-label="Replay morph into the ideal solid">
+									<span aria-hidden="true">↻</span> Replay
+								</button>
+								<button type="button" class="ghost-btn" id="cube-rotate-toggle" aria-pressed="true">
+									<i class="ghost-btn__dot"></i> Auto-rotate
+								</button>
+							</div>
 						</div>
 						<div class="stage-canvas" id="cube-stage">
 							<canvas id="cube-canvas" role="img" aria-label="Interactive 3D RGB cube showing the selected color space slice">Interactive 3D RGB cube showing the selected color space slice.</canvas>
@@ -153,7 +162,7 @@
 						</div>
 						<p class="explain-text" id="cube-explain-text"></p>
 						<div class="formula" id="cube-formula">r + g + b = 3i</div>
-						<p class="explain-note">The picker card looks straight down the cube’s gray diagonal, so the slice reads like a flat, face-on color picker for the current level.</p>
+						<p class="explain-note" id="cube-explain-note">The picker card looks straight down the cube’s gray diagonal, so the slice reads like a flat, face-on color picker for the current level.</p>
 						<div class="facts" id="cube-facts"></div>
 					</div>
 				</div>

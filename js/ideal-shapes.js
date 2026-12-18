@@ -1,0 +1,187 @@
+// Ideal color-solid geometry, built around the RGB cube's gray diagonal.
+//
+// Every point is expressed in raw RGB cube coordinates (0..1, centered on
+// 0.5 when written to geometry), so the cube scene's world rotation stands the
+// shapes upright with black at the bottom and white at the top. A slice at
+// level v is a ring around the diagonal with a per-angle radius:
+//
+//   cube  → the actual intersection of the cube with the plane sum = 3v
+//   hsi   → a cylinder (constant radius)
+//   hsv   → a cone widening from black to white
+//   hsl   → a double cone pinched at both black and white
+//
+// Pure math only (no Three.js) so it can run under Node's test runner.
+
+import { TAU, clamp01, hslToRgb, srgbToLinear } from './color.js';
+
+/** Radius shared by the ideal solids, between the cube slice's inscribed and circumscribed radii. */
+export const SOLID_RADIUS = 0.66;
+
+// Orthonormal basis for the plane perpendicular to the gray diagonal (1, 1, 1).
+const E1 = [1 / Math.SQRT2, -1 / Math.SQRT2, 0];
+const E2 = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)];
+
+// Display angle of pure red in the horizontal basis; θ = 30° + 120°·hue turns.
+const HUE_OFFSET = Math.PI / 6;
+
+/** Unit direction in the slice plane at angle theta (counter-clockwise from E1). */
+export function direction(theta, out = [0, 0, 0]) {
+	const c = Math.cos(theta);
+	const s = Math.sin(theta);
+	out[0] = c * E1[0] + s * E2[0];
+	out[1] = c * E1[1] + s * E2[1];
+	out[2] = c * E1[2] + s * E2[2];
+	return out;
+}
+
+/** Hue in degrees (0..360) at slice-plane angle theta. */
+export function hueAt(theta) {
+	const deg = ((theta - HUE_OFFSET) * 180) / Math.PI;
+	return ((deg % 360) + 360) % 360;
+}
+
+/**
+ * Distance from the slice center (v, v, v) to the RGB cube boundary along
+ * unit direction dir (which must be perpendicular to the gray diagonal).
+ */
+export function cubeRadius(v, dir) {
+	let t = Infinity;
+	for (let i = 0; i < 3; i++) {
+		const d = dir[i];
+		if (d > 1e-12) t = Math.min(t, (1 - v) / d);
+		else if (d < -1e-12) t = Math.min(t, v / -d);
+	}
+	return t === Infinity ? 0 : Math.max(0, t);
+}
+
+/** Radius of the ideal solid for `space` at level v in 0..1. */
+export function solidRadius(space, v) {
+	if (space === 'hsv') return SOLID_RADIUS * v;
+	if (space === 'hsl') return SOLID_RADIUS * (1 - Math.abs(2 * v - 1));
+	return SOLID_RADIUS;
+}
+
+// Proper HSV → RGB via HSL, so s = 0 stays a gray ramp (white at v = 1) rather
+// than collapsing to 50% gray.
+function hsvToRgb(hue, saturation, value) {
+	const l = value * (1 - saturation / 2);
+	const s = l <= 0 || l >= 1 ? 0 : (value - l) / Math.min(l, 1 - l);
+	return hslToRgb(hue, clamp01(s), l);
+}
+
+/** RGB (0..255) for a point on the ideal solid at saturation, level and hue. */
+export function solidRgb(space, saturation, level, hue) {
+	if (space === 'hsv') return hsvToRgb(hue, clamp01(saturation), level);
+	return hslToRgb(hue, clamp01(saturation), level);
+}
+
+/** RGB (0..255) at the boundary of the RGB cube slice, for a centered level and direction. */
+export function cubeRgb(level, radius, dir) {
+	return [
+		clamp01(level + radius * dir[0]) * 255,
+		clamp01(level + radius * dir[1]) * 255,
+		clamp01(level + radius * dir[2]) * 255,
+	];
+}
+
+/** Boundary point of a shape at a level: its direction, radius and RGB. */
+export function shapePolar(shape, level, theta) {
+	const dir = direction(theta);
+	if (shape === 'cube') {
+		const radius = cubeRadius(level, dir);
+		return { dir, radius, rgb: cubeRgb(level, radius, dir) };
+	}
+	return {
+		dir,
+		radius: solidRadius(shape, level),
+		rgb: solidRgb(shape, 1, level, hueAt(theta)),
+	};
+}
+
+/** Color at the center of a shape's level cut (on the gray diagonal). */
+export function shapeCenterRgb(shape, level) {
+	if (shape === 'cube') {
+		const gray = level * 255;
+		return [gray, gray, gray];
+	}
+	return solidRgb(shape, 0, level, 0);
+}
+
+/**
+ * Build the full surface grid for one shape ('cube' | 'hsi' | 'hsv' | 'hsl').
+ * Rows run bottom-center → lateral rings (v = 0..1) → top-center so flat caps
+ * close automatically while pinched shapes simply collapse at the ends.
+ * Positions are centered RGB coords; colors are linear for Three.js.
+ */
+export function buildShapeGrid(shape, { around = 96, segments = 40 } = {}) {
+	const rows = segments + 3;
+	const count = rows * around;
+	const positions = new Float32Array(count * 3);
+	const colors = new Float32Array(count * 3);
+
+	for (let r = 0; r < rows; r++) {
+		const isBottom = r === 0;
+		const isTop = r === rows - 1;
+		const level = isBottom ? 0 : isTop ? 1 : (r - 1) / segments;
+		const isCenter = isBottom || isTop;
+
+		for (let u = 0; u < around; u++) {
+			const i = (r * around + u) * 3;
+			let raw;
+			let rgb;
+
+			if (isCenter) {
+				raw = [level, level, level];
+				rgb = shapeCenterRgb(shape, level);
+			} else {
+				const polar = shapePolar(shape, level, (u / around) * TAU);
+				raw = [
+					level + polar.radius * polar.dir[0],
+					level + polar.radius * polar.dir[1],
+					level + polar.radius * polar.dir[2],
+				];
+				rgb = polar.rgb;
+			}
+
+			positions[i] = raw[0] - 0.5;
+			positions[i + 1] = raw[1] - 0.5;
+			positions[i + 2] = raw[2] - 0.5;
+			colors[i] = srgbToLinear(clamp01(rgb[0] / 255));
+			colors[i + 1] = srgbToLinear(clamp01(rgb[1] / 255));
+			colors[i + 2] = srgbToLinear(clamp01(rgb[2] / 255));
+		}
+	}
+
+	return { positions, colors, around, rows };
+}
+
+/** Triangle indices for a shape grid (counter-clockwise quads, double-sided material). */
+export function gridIndex(rows, around) {
+	const indices = new Uint16Array((rows - 1) * around * 6);
+	let k = 0;
+	for (let r = 0; r < rows - 1; r++) {
+		for (let u = 0; u < around; u++) {
+			const next = (u + 1) % around;
+			const a = r * around + u;
+			const b = r * around + next;
+			const c = (r + 1) * around + u;
+			const d = (r + 1) * around + next;
+			indices[k++] = a;
+			indices[k++] = c;
+			indices[k++] = b;
+			indices[k++] = b;
+			indices[k++] = c;
+			indices[k++] = d;
+		}
+	}
+	return indices;
+}
+
+/** Blend two same-sized shape grids into the given position/color buffers. */
+export function blendGrids(a, b, t, positions, colors) {
+	const inv = 1 - t;
+	for (let i = 0; i < positions.length; i++) {
+		positions[i] = a.positions[i] * inv + b.positions[i] * t;
+		colors[i] = a.colors[i] * inv + b.colors[i] * t;
+	}
+}

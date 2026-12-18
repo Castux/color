@@ -1160,9 +1160,18 @@ select {
 	position: relative;
 	z-index: 2;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 10px 12px;
+}
+
+.stage-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .stage-canvas {
@@ -2124,6 +2133,10 @@ select {
 
 	.stage-card__top {
 		gap: 8px;
+	}
+
+	.stage-tools {
+		gap: 6px;
 	}
 
 	.chip {
