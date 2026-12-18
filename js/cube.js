@@ -301,6 +301,8 @@ export function initCube() {
 
 	const hueSlider = document.getElementById('cube-hue');
 	const levelSlider = document.getElementById('cube-level');
+	const satSlider = document.getElementById('cube-sat');
+	const satOut = document.getElementById('cube-sat-out');
 	const hueOut = document.getElementById('cube-hue-out');
 	const levelOut = document.getElementById('cube-level-out');
 	const levelLabel = document.getElementById('cube-level-label');
@@ -1007,6 +1009,8 @@ export function initCube() {
 
 		hueOut.textContent = `${hueDeg}°`;
 		levelOut.textContent = level.toFixed(2);
+		satOut.textContent = `${Math.round(state.saturation * 100)}%`;
+		satSlider.value = String(Math.round(state.saturation * 1000));
 		levelLabel.textContent = space.axis;
 		levelFormula.textContent = space.formula;
 		hueSwatch.style.background = hueHex;
@@ -1035,6 +1039,11 @@ export function initCube() {
 			`${ideal ? `Vertical constant-hue slice through the ideal ${space.name} ${solid}` : `Vertical constant-hue triangle through the RGB cube for ${space.name}`}. Click or drag to pick ${space.axis.toLowerCase()} and saturation. Arrow keys: up and down change ${space.axis.toLowerCase()}, left and right change saturation.`
 		);
 		levelSlider.style.setProperty('--track', space.track(hueHex, hueDeg));
+		// Gray at the current level out to the slice boundary color at this hue.
+		const satShape = targetShape();
+		const satStart = rgbToHex(sliceColor(satShape, 0, level, hueDeg, state.space));
+		const satEnd = rgbToHex(sliceColor(satShape, 1, level, hueDeg, state.space));
+		satSlider.style.setProperty('--track', `linear-gradient(90deg, ${satStart} 0%, ${satEnd} 100%)`);
 
 		spaceButtons.forEach((button) => {
 			const active = button.dataset.space === state.space;
@@ -1060,6 +1069,11 @@ export function initCube() {
 	levelSlider.addEventListener('input', () => {
 		state.level = Number(levelSlider.value) / 1000;
 		applySlice();
+		updateUI();
+	});
+
+	satSlider.addEventListener('input', () => {
+		state.saturation = Number(satSlider.value) / 1000;
 		updateUI();
 	});
 
