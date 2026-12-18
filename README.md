@@ -8,7 +8,7 @@ Everything runs locally in the browser — no server, no build step, no network 
 
 | View | What it does |
 | --- | --- |
-| **Cube** (`#cube`) | Explore the RGB cube sliced by HSI, HSV, and HSL. Pick a space, drag hue and level sliders, orbit the 3D slice, and pick colors on a pair of linked 2D slices: a horizontal level wheel and a vertical constant-hue triangle, both with live RGB/hex readout (click, drag, or use arrow keys). Switch the stage from **Cube** to **Ideal** to watch the cube morph into the ideal solid for the current space — HSI cone-cylinder-cone, HSV cone, or HSL bicone — with the stage slice becoming a ring and the picker slices morphing with it. Replay restarts the morph. |
+| **Cube** (`#cube`) | Explore the RGB cube sliced by HSI, HSV, and HSL. Pick a space, drag hue and level sliders, orbit the 3D slice, and pick colors on a pair of linked 2D slices: a horizontal level wheel and a vertical constant-hue triangle, both with live RGB/hex readout (click, drag, or use arrow keys). Switch the stage from **Cube** to **Ideal** to watch the cube morph into the ideal solid for the current space — HSI cone-cylinder-cone, HSV cone, or HSL bicone — with the stage slice becoming a ring and the picker slices morphing with it. |
 | **Image** (`#image`) | Upload or drop an image (or try a procedural sample) to extract its palette. Mute hue, saturation, or lightness to see which colors survive, compare processed vs. original, and inspect the unique colors on a polar Hue × Chroma plot and a 3D HCL scatter plot. |
 | **Gradient** (`#gradient`) | Interpolate 2 colors (12 steps) or 4 corners (12 × 12 bilinear wash) with optional lightness correction in HCL. Shuffle, copy the palette, click swatches to copy hex codes, or type hex values directly. |
 | **Blend** (`#blend`) | Apply any of 12 blend modes — Multiply, Screen, Overlay, Color burn, Linear burn, Color dodge, Linear dodge, Lighten, Darken, Hard light, Soft light, Vivid light — to a 6 × 6 × 6 RGB lattice with a chosen color, shown as swatches and in HCL space. |
@@ -17,7 +17,7 @@ Shared features:
 
 - Hash-based routing (`#cube`, `#image`, `#gradient`, `#blend`) with deep links and working browser back/forward.
 - Custom Three.js scatter plots with gentle auto-rotation, drag-to-orbit, double-click reset, and hover tooltips showing RGB + HCL values.
-- Dark glassy theme with an animated aurora backdrop, responsive layouts down to small phones, keyboard-accessible controls, and `prefers-reduced-motion` support (the cube → ideal solid morph swaps instantly, and Replay is hidden).
+- Dark glassy theme with an animated aurora backdrop, responsive layouts down to small phones, keyboard-accessible controls, and `prefers-reduced-motion` support (the cube → ideal solid morph swaps instantly).
 - Math (HSI/HSV/HSL slices, HCL conversions, interpolation, blend modes, and the image processing algorithm) preserved from the original repos.
 
 ## Running it

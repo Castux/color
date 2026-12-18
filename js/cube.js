@@ -314,7 +314,6 @@ export function initCube() {
 	const spaceChip = document.getElementById('cube-space-chip');
 	const levelChip = document.getElementById('cube-level-chip');
 	const rotateToggle = document.getElementById('cube-rotate-toggle');
-	const replayBtn = document.getElementById('cube-replay');
 	const spaceSeg = document.getElementById('space-seg');
 	const spaceButtons = Array.from(spaceSeg.querySelectorAll('[data-space]'));
 	const modeSeg = document.getElementById('cube-mode');
@@ -504,19 +503,6 @@ export function initCube() {
 		morph.fromT = 0;
 		morph.targetT = 1;
 		morph.animating = false;
-		applyMorphVisuals();
-		paintPickers();
-		animateT(1);
-	}
-
-	function replayMorph() {
-		if (state.mode !== 'ideal' || reducedMotion.matches) return;
-		morph.animating = false;
-		morph.a = 'cube';
-		morph.b = state.space;
-		morph.t = 0;
-		morph.fromT = 0;
-		morph.targetT = 1;
 		applyMorphVisuals();
 		paintPickers();
 		animateT(1);
@@ -994,7 +980,6 @@ export function initCube() {
 			button.classList.toggle('is-active', active);
 			button.setAttribute('aria-checked', String(active));
 		});
-		replayBtn.hidden = state.mode !== 'ideal' || reducedMotion.matches;
 	}
 
 	function updateUI() {
@@ -1096,7 +1081,6 @@ export function initCube() {
 		});
 	});
 
-	replayBtn.addEventListener('click', replayMorph);
 
 	rotateToggle.addEventListener('click', () => {
 		state.autoRotate = !state.autoRotate;
