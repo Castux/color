@@ -106,6 +106,7 @@ const SPACES = {
 		name: 'HSI',
 		axis: 'Intensity',
 		symbol: 'i',
+		formula: 'r + g + b = 3i',
 		slice: intensitySlice,
 		// Most saturated color of the hue at each intensity, as on the cube slice.
 		track: (_hueHex, hueDeg) => {
@@ -123,6 +124,7 @@ const SPACES = {
 		name: 'HSV',
 		axis: 'Value',
 		symbol: 'v',
+		formula: 'max(r, g, b) = v',
 		slice: valueSlice,
 		track: (hueHex) => `linear-gradient(90deg, #050508 0%, ${hueHex} 100%)`,
 		ideal: { solid: 'Cone' },
@@ -131,6 +133,7 @@ const SPACES = {
 		name: 'HSL',
 		axis: 'Lightness',
 		symbol: 'l',
+		formula: '(max + min) / 2 = l',
 		slice: luminositySlice,
 		track: (hueHex) => `linear-gradient(90deg, #050508 0%, ${hueHex} 50%, #ffffff 100%)`,
 		ideal: { solid: 'Bicone' },
@@ -301,6 +304,7 @@ export function initCube() {
 	const hueOut = document.getElementById('cube-hue-out');
 	const levelOut = document.getElementById('cube-level-out');
 	const levelLabel = document.getElementById('cube-level-label');
+	const levelFormula = document.getElementById('cube-level-formula');
 	const hueSwatch = document.getElementById('cube-hue-swatch');
 	const hueHexEl = document.getElementById('cube-hue-hex');
 	const centerSwatch = document.getElementById('cube-center-swatch');
@@ -1004,6 +1008,7 @@ export function initCube() {
 		hueOut.textContent = `${hueDeg}°`;
 		levelOut.textContent = level.toFixed(2);
 		levelLabel.textContent = space.axis;
+		levelFormula.textContent = space.formula;
 		hueSwatch.style.background = hueHex;
 		hueHexEl.textContent = hueHex.toUpperCase();
 		centerSwatch.style.background = `rgb(${gray}, ${gray}, ${gray})`;

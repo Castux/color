@@ -499,6 +499,20 @@ select {
 	justify-content: space-between;
 }
 
+.slider-field__name {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.slider-field__formula {
+	font-family: var(--mono);
+	font-size: 11.5px;
+	color: var(--text-dim);
+	white-space: nowrap;
+}
+
 .slider-field__head label {
 	font-size: 13.5px;
 	font-weight: 600;
