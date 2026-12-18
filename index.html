@@ -2,45 +2,386 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<title>The cool thing with colors!</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<link rel="stylesheet" href="index.css">
-	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-uWxY/CJNBR+1zjPWmfnSnVxwRheevXITnMqoEIeG1LJrdI0GlVs/9cVSyPYXdcSF" crossorigin="anonymous">
-	<script src="https://cdn.plot.ly/plotly-2.4.1.min.js"></script>
+	<title>Color Lab — color spaces, gradients &amp; blending</title>
+	<meta name="description" content="An interactive playground for color: slice the RGB cube in HSI, HSV and HSL, analyse the palette of an image, interpolate gradients and explore blend modes in HCL space.">
+	<meta name="theme-color" content="#08080d">
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5f6d'/%3E%3Cstop offset='.35' stop-color='%23ffc371'/%3E%3Cstop offset='.65' stop-color='%2347e5bc'/%3E%3Cstop offset='1' stop-color='%236a6bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%230b0b12' fill-opacity='.28'/%3E%3C/svg%3E">
+	<link rel="stylesheet" href="css/styles.css">
+	<script type="importmap">
+		{ "imports": { "three": "./vendor/three.module.min.js" } }
+	</script>
 </head>
-
 <body>
-	<div class="container-fluid p-0 border py-3 my-3">
-		<h1>Color stuff!</h1>
-		<form>
-			<div class="mb-3">
-				<input type="checkbox" class="btn-check" id="hue_box" autocomplete="off" checked>
-				<label class="btn btn-outline-primary" for="hue_box">Hue</label>
-				<input type="checkbox" class="btn-check" id="saturation_box" autocomplete="off" checked>
-				<label class="btn btn-outline-primary" for="saturation_box">Saturation</label>
-				<input type="checkbox" class="btn-check" id="lightness_box" autocomplete="off" checked>
-				<label class="btn btn-outline-primary" for="lightness_box">Lightness</label>
-			</div>
-			<div class="mb-3">
-				<input type="file" class="form-control" accept="image/*" name="image" id="file_selector">
-			</div>
-		</form>
-
-		<div class="row">
-			<div class="col">
-				<canvas id="canvas"></canvas>
-			</div>
-			<div class="col">
-				<div id="hc-plot" class="plot"></div>
-			</div>
-			<div class="col">
-				<div id="hcl-plot" class="plot"></div>
-			</div>
-		</div>
+	<div class="aurora" aria-hidden="true">
+		<span class="aurora__blob aurora__blob--a"></span>
+		<span class="aurora__blob aurora__blob--b"></span>
+		<span class="aurora__blob aurora__blob--c"></span>
+		<span class="aurora__grain"></span>
 	</div>
 
-	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-kQtW33rZJAHjgefvhyyzcGF3C5TFyBQBA13V1RKPf4uH+bwyzQxZ6CmMZHmNBEfJ" crossorigin="anonymous"></script>
-	<script src="index.js"></script>
-	<script>setup();</script>
+	<header class="topbar">
+		<div class="topbar__inner">
+			<a class="brand" href="#cube" aria-label="Color Lab home">
+				<span class="brand__mark" aria-hidden="true"></span>
+				<span class="brand__text">
+					<span class="brand__name">Color Lab</span>
+					<span class="brand__tag">spaces · palettes · blends</span>
+				</span>
+			</a>
+			<nav class="tabs" aria-label="Tools">
+				<a class="tab" href="#cube" data-view="cube">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2L12 2.5Z"/><path d="M3.5 7.2 12 12l8.5-4.8M12 12v9.5"/></svg>
+					<span>Cube</span>
+				</a>
+				<a class="tab" href="#image" data-view="image">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 4.8-4.6 3.4 3.2 2.8-2.6L21 18.5"/></svg>
+					<span>Image</span>
+				</a>
+				<a class="tab" href="#gradient" data-view="gradient">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h16"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+					<span>Gradient</span>
+				</a>
+				<a class="tab" href="#blend" data-view="blend">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+					<span>Blend</span>
+				</a>
+			</nav>
+		</div>
+	</header>
+
+	<main class="container">
+		<!-- ══════════════════════════ CUBE ══════════════════════════ -->
+		<section class="view" id="view-cube" data-view="cube" aria-labelledby="cube-title">
+			<header class="view-head">
+				<p class="eyebrow"><span>01</span> Color space explorer</p>
+				<h1 id="cube-title">One cube, <em>three ways to slice it.</em></h1>
+				<p class="lede">Every RGB color lives somewhere inside a cube. Pick HSI, HSV or HSL and slide through hue and lightness to watch each color space carve it up.</p>
+			</header>
+
+			<div class="cube-layout">
+				<div class="cube-col">
+					<aside class="panel cube-controls" aria-label="Cube controls">
+						<div class="field">
+							<span class="field__label" id="space-label">Color space</span>
+							<div class="segmented segmented--stack" id="space-seg" role="radiogroup" aria-labelledby="space-label">
+								<button type="button" class="segmented__btn is-active" data-space="hsi" role="radio" aria-checked="true">
+									<strong>HSI</strong><small>Intensity</small>
+								</button>
+								<button type="button" class="segmented__btn" data-space="hsv" role="radio" aria-checked="false">
+									<strong>HSV</strong><small>Value</small>
+								</button>
+								<button type="button" class="segmented__btn" data-space="hsl" role="radio" aria-checked="false">
+									<strong>HSL</strong><small>Lightness</small>
+								</button>
+							</div>
+						</div>
+
+						<div class="slider-field">
+							<div class="slider-field__head">
+								<label for="cube-hue">Hue</label>
+								<output id="cube-hue-out" for="cube-hue">180°</output>
+							</div>
+							<input type="range" id="cube-hue" class="range range--hue" min="0" max="360" step="1" value="180">
+							<div class="range-scale"><span>0°</span><span>120°</span><span>240°</span><span>360°</span></div>
+						</div>
+
+						<div class="slider-field">
+							<div class="slider-field__head">
+								<label for="cube-level" id="cube-level-label">Intensity</label>
+								<output id="cube-level-out" for="cube-level">0.50</output>
+							</div>
+							<input type="range" id="cube-level" class="range" min="0" max="1000" step="1" value="500">
+							<div class="range-scale"><span>0.0</span><span>0.5</span><span>1.0</span></div>
+						</div>
+
+						<div class="readout-pair">
+							<div class="readout">
+								<span class="readout__label">Hue color</span>
+								<div class="readout__body">
+									<span class="readout__swatch" id="cube-hue-swatch"></span>
+									<strong class="readout__value" id="cube-hue-hex">#00FFFF</strong>
+								</div>
+							</div>
+							<div class="readout">
+								<span class="readout__label">Slice center</span>
+								<div class="readout__body">
+									<span class="readout__swatch" id="cube-center-swatch"></span>
+									<strong class="readout__value" id="cube-center-value">128 · 128 · 128</strong>
+								</div>
+							</div>
+						</div>
+
+						<div class="legend">
+							<span class="legend__item"><i class="legend__swatch legend__swatch--slice"></i> Active slice</span>
+							<span class="legend__item"><i class="legend__swatch legend__swatch--plane"></i> Hue plane</span>
+						</div>
+					</aside>
+
+					<div class="panel picker-card">
+						<div class="panel__head">
+							<h2>Picker</h2>
+							<span class="muted">along the gray diagonal</span>
+						</div>
+						<div class="picker-canvas" id="picker-stage">
+							<canvas id="picker-canvas" role="img" aria-label="Orthographic view of the slice looking down the cube diagonal">Orthographic view of the selected color space slice.</canvas>
+						</div>
+					</div>
+				</div>
+
+				<div class="cube-col">
+					<div class="panel stage-card">
+						<div class="stage-card__top">
+							<div class="chip-row">
+								<span class="chip" id="cube-space-chip">HSI · Intensity</span>
+								<span class="chip chip--ghost" id="cube-level-chip">i = 0.50</span>
+							</div>
+							<button type="button" class="ghost-btn" id="cube-rotate-toggle" aria-pressed="true">
+								<i class="ghost-btn__dot"></i> Auto-rotate
+							</button>
+						</div>
+						<div class="stage-canvas" id="cube-stage">
+							<canvas id="cube-canvas" role="img" aria-label="Interactive 3D RGB cube showing the selected color space slice">Interactive 3D RGB cube showing the selected color space slice.</canvas>
+						</div>
+						<p class="hint">Drag to orbit · double-click to reset</p>
+					</div>
+
+					<div class="panel explain-card">
+						<div class="panel__head">
+							<h2 id="cube-explain-title">Intensity slice</h2>
+							<span class="badge" id="cube-axis-badge">HSI</span>
+						</div>
+						<p class="explain-text" id="cube-explain-text"></p>
+						<div class="formula" id="cube-formula">r + g + b = 3i</div>
+						<p class="explain-note">The picker card looks straight down the cube’s gray diagonal, so the slice reads like a flat, face-on color picker for the current level.</p>
+						<div class="facts" id="cube-facts"></div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<!-- ══════════════════════════ IMAGE ══════════════════════════ -->
+		<section class="view" id="view-image" data-view="image" aria-labelledby="image-title">
+			<header class="view-head">
+				<p class="eyebrow"><span>02</span> Image palette analyser</p>
+				<h1 id="image-title">Read the colors <em>hiding in a picture.</em></h1>
+				<p class="lede">Drop in an image, mute the hue, saturation or lightness channel, and see how its palette moves in hue–chroma and HCL space.</p>
+			</header>
+
+			<div class="analyzer-layout">
+				<div class="panel preview-card">
+					<div class="panel__head">
+						<div>
+							<h2>Preview</h2>
+							<span class="muted" id="image-name">Sample · Sunset</span>
+						</div>
+						<div class="segmented segmented--sm" id="image-compare" role="group" aria-label="Preview source">
+							<button type="button" class="segmented__btn is-active" data-compare="processed" aria-pressed="true">Processed</button>
+							<button type="button" class="segmented__btn" data-compare="original" aria-pressed="false">Original</button>
+						</div>
+					</div>
+					<div class="dropzone" id="dropzone">
+						<canvas id="image-canvas" role="img" aria-label="Preview of the image after channel processing">Preview of the image after channel processing.</canvas>
+						<div class="drop-overlay" aria-hidden="true">
+							<span class="drop-overlay__icon">
+								<svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>
+							</span>
+							<strong>Drop image to analyse</strong>
+							<span>PNG, JPG, WebP, GIF or SVG</span>
+						</div>
+					</div>
+				</div>
+
+				<aside class="panel analyzer-controls" aria-label="Image analysis controls">
+					<div class="field">
+						<span class="field__label">Your image</span>
+						<label class="upload-btn" for="file-input">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>
+							<span><strong>Choose an image</strong><small>or drop it on the preview</small></span>
+						</label>
+						<input id="file-input" type="file" accept="image/*" hidden>
+					</div>
+
+					<div class="field">
+						<span class="field__label">Keep channels</span>
+						<div class="toggles">
+							<label class="toggle">
+								<input type="checkbox" id="ch-hue" checked>
+								<span class="toggle__ui" aria-hidden="true"></span>
+								<span class="toggle__text"><strong>Hue</strong><small>Keep the color identity</small></span>
+							</label>
+							<label class="toggle">
+								<input type="checkbox" id="ch-saturation" checked>
+								<span class="toggle__ui" aria-hidden="true"></span>
+								<span class="toggle__text"><strong>Saturation</strong><small>Keep the colorfulness</small></span>
+							</label>
+							<label class="toggle">
+								<input type="checkbox" id="ch-lightness" checked>
+								<span class="toggle__ui" aria-hidden="true"></span>
+								<span class="toggle__text"><strong>Lightness</strong><small>Keep the brightness</small></span>
+							</label>
+						</div>
+					</div>
+
+					<div class="field">
+						<span class="field__label">Or try a sample</span>
+						<div class="samples" id="samples"></div>
+					</div>
+
+					<div class="stat-grid stat-grid--2">
+						<div class="stat"><span>Unique colors</span><strong id="stat-unique">–</strong></div>
+						<div class="stat"><span>HC points</span><strong id="stat-hc">–</strong></div>
+					</div>
+				</aside>
+			</div>
+
+			<div class="plot-grid">
+				<div class="panel plot-card">
+					<div class="panel__head">
+						<h2>Hue × Chroma</h2>
+						<span class="muted">angle = hue · radius = chroma</span>
+					</div>
+					<p class="plot-note" id="hc-note" hidden></p>
+					<div class="hc-wrap" id="hc-wrap">
+						<canvas id="hc-canvas" role="img" aria-label="Polar scatter plot of hue and chroma">Polar scatter plot of hue and chroma.</canvas>
+						<div class="plot-tip" id="hc-tip"></div>
+					</div>
+				</div>
+				<div class="panel plot-card">
+					<div class="panel__head">
+						<h2>HCL space</h2>
+						<span class="muted">lightness up · drag to rotate</span>
+					</div>
+					<p class="plot-note" id="hcl-note" hidden></p>
+					<div class="plot3d" id="image-hcl"></div>
+				</div>
+			</div>
+		</section>
+
+		<!-- ══════════════════════════ GRADIENT ══════════════════════════ -->
+		<section class="view" id="view-gradient" data-view="gradient" aria-labelledby="gradient-title">
+			<header class="view-head">
+				<p class="eyebrow"><span>03</span> Color interpolation</p>
+				<h1 id="gradient-title">Blend colors that <em>stay in step.</em></h1>
+				<p class="lede">Mix two colors, or four corners into a bilinear wash, with optional lightness correction. Watch the path the palette traces through HCL space.</p>
+			</header>
+
+			<div class="gradient-layout">
+				<aside class="panel gradient-controls" aria-label="Gradient controls">
+					<div class="field">
+						<span class="field__label" id="stop-count-label">Stops</span>
+						<div class="segmented" id="stop-count" role="radiogroup" aria-labelledby="stop-count-label">
+							<button type="button" class="segmented__btn is-active" data-count="2" role="radio" aria-checked="true">2 colors</button>
+							<button type="button" class="segmented__btn" data-count="4" role="radio" aria-checked="false">4 corners</button>
+						</div>
+					</div>
+
+					<div class="field">
+						<span class="field__label" id="stops-label">Colors</span>
+						<div class="stops" id="stops" aria-labelledby="stops-label"></div>
+					</div>
+
+					<label class="toggle">
+						<input type="checkbox" id="correct-lightness">
+						<span class="toggle__ui" aria-hidden="true"></span>
+						<span class="toggle__text"><strong>Correct lightness</strong><small>Interpolate lightness linearly in HCL</small></span>
+					</label>
+
+					<div class="btn-row">
+						<button type="button" class="btn btn--ghost" id="grad-random">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20m0 0-3-3m3 3-3 3M4 17h3.5c1.5 0 2.6-1.1 3.5-2.5M13.5 9.5C14.4 8.2 15.5 7 17 7h3m0 0-3-3m3 3-3 3"/></svg>
+							Shuffle
+						</button>
+						<button type="button" class="btn btn--primary" id="grad-copy">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></svg>
+							Copy palette
+						</button>
+					</div>
+				</aside>
+
+				<div class="panel palette-card">
+					<div class="panel__head">
+						<h2 id="palette-title">Palette</h2>
+						<span class="muted" id="palette-sub">12 steps</span>
+					</div>
+					<div class="palette-stage" id="palette-stage">
+						<div class="palette" id="palette"></div>
+					</div>
+					<div class="strip-hex" id="strip-hex"></div>
+					<p class="hint hint--left">Hover for hex · click a swatch to copy</p>
+				</div>
+
+				<div class="panel plot-card">
+					<div class="panel__head">
+						<h2>Path in HCL</h2>
+						<span class="muted">drag to rotate</span>
+					</div>
+					<div class="plot3d" id="gradient-hcl"></div>
+				</div>
+			</div>
+		</section>
+
+		<!-- ══════════════════════════ BLEND ══════════════════════════ -->
+		<section class="view" id="view-blend" data-view="blend" aria-labelledby="blend-title">
+			<header class="view-head">
+				<p class="eyebrow"><span>04</span> Blend modes</p>
+				<h1 id="blend-title">Bend a whole palette <em>with one blend.</em></h1>
+				<p class="lede">Pick a blend mode and a color, then watch it transform every point of a 6 × 6 × 6 RGB lattice — as swatches and in HCL space.</p>
+			</header>
+
+			<div class="blend-layout">
+				<aside class="panel blend-controls" aria-label="Blend controls">
+					<div class="field">
+						<label class="field__label" for="blend-mode">Blend mode</label>
+						<div class="select-wrap">
+							<select id="blend-mode" aria-describedby="blend-desc"></select>
+						</div>
+						<p class="field-help" id="blend-desc"></p>
+					</div>
+
+					<div class="field">
+						<span class="field__label">Blend color</span>
+						<div class="stops" id="blend-color-row"></div>
+					</div>
+
+					<div class="field">
+						<span class="field__label">The lattice</span>
+						<p class="field-help">Every color with red, green and blue at 0, 0.2, 0.4, 0.6, 0.8 or 1 is blended with your color — 216 colors in all, grouped below by red level.</p>
+					</div>
+
+					<div class="stat-grid stat-grid--2">
+						<div class="stat"><span>Blend colors</span><strong>216</strong></div>
+						<div class="stat"><span>Mode</span><strong id="blend-stat-mode">Multiply</strong></div>
+					</div>
+				</aside>
+
+				<div class="panel lattice-card">
+					<div class="panel__head">
+						<h2>Blended lattice</h2>
+						<span class="muted">hover or focus a swatch · click to copy</span>
+					</div>
+					<div class="lattice" id="lattice" role="group" aria-label="Blended color lattice: 216 swatches grouped by red level">
+						<div class="plot-tip" id="lattice-tip"></div>
+					</div>
+				</div>
+
+				<div class="panel plot-card">
+					<div class="panel__head">
+						<h2>In HCL space</h2>
+						<span class="muted">drag to rotate</span>
+					</div>
+					<div class="plot3d" id="blend-hcl"></div>
+				</div>
+			</div>
+		</section>
+	</main>
+
+	<footer class="footer">
+		<p>Color Lab — built from the <span>color</span> &amp; <span>colorcube</span> experiments. Every calculation runs locally in your browser.</p>
+	</footer>
+
+	<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+	<script type="module" src="js/app.js"></script>
 </body>
 </html>
