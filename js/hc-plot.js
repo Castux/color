@@ -85,14 +85,14 @@ export class HcPlot {
 			ctx.beginPath();
 			ctx.arc(cx, cy, R, 0, TAU);
 			ctx.clip();
-			ctx.globalAlpha = 0.13;
+			ctx.globalAlpha = 0.28;
 			ctx.fillStyle = wheel;
 			ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
 			ctx.restore();
 		}
 
 		// Grid
-		ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+		ctx.strokeStyle = 'rgba(43,33,64,0.18)';
 		ctx.lineWidth = 1;
 		for (const f of [0.25, 0.5, 0.75]) {
 			ctx.beginPath();
@@ -136,8 +136,8 @@ export class HcPlot {
 		}
 
 		// Rim
-		ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-		ctx.lineWidth = 1.3;
+		ctx.strokeStyle = '#2b2140';
+		ctx.lineWidth = 3;
 		ctx.beginPath();
 		ctx.arc(cx, cy, R, 0, TAU);
 		ctx.stroke();

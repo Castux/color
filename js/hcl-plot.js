@@ -31,10 +31,11 @@ function getDiamondTexture() {
 	const ctx = canvas.getContext('2d');
 	ctx.translate(32, 32);
 	ctx.rotate(Math.PI / 4);
-	ctx.shadowColor = 'rgba(255,255,255,0.9)';
-	ctx.shadowBlur = 6;
 	ctx.fillStyle = '#ffffff';
-	ctx.fillRect(-15, -15, 30, 30);
+	ctx.fillRect(-14, -14, 28, 28);
+	ctx.lineWidth = 5;
+	ctx.strokeStyle = '#2b2140';
+	ctx.strokeRect(-14, -14, 28, 28);
 	diamondTexture = new THREE.CanvasTexture(canvas);
 	diamondTexture.colorSpace = THREE.SRGBColorSpace;
 	return diamondTexture;
@@ -147,7 +148,7 @@ export class HclPlot {
 		// Guide rings + spokes.
 		this.guides = new THREE.LineSegments(
 			buildGuideGeometry(),
-			new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.11, depthWrite: false })
+			new THREE.LineBasicMaterial({ color: 0x2b2140, transparent: true, opacity: 0.22, depthWrite: false })
 		);
 		this.guides.frustumCulled = false;
 		this.scene.add(this.guides);
@@ -158,8 +159,8 @@ export class HclPlot {
 		for (const [r, g, b] of CUBE_CORNERS) {
 			const p = hclPoint(r, g, b);
 			cornerPos.push(p[0], p[1], p[2]);
-			// Lift dark corners toward white so black stays visible on the dark stage.
-			const lift = (v) => srgbToLinear(0.42 + 0.58 * (v / 255));
+			// Plain corner colors; the diamond texture carries its own dark outline.
+			const lift = (v) => srgbToLinear(v / 255);
 			cornerCol.push(lift(r), lift(g), lift(b));
 		}
 		const cornerGeometry = new THREE.BufferGeometry();
@@ -168,7 +169,7 @@ export class HclPlot {
 		this.corners = new THREE.Points(
 			cornerGeometry,
 			new THREE.PointsMaterial({
-				size: 0.06,
+				size: 0.07,
 				map: getDiamondTexture(),
 				vertexColors: true,
 				transparent: true,

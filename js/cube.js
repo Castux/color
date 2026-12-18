@@ -15,7 +15,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const HUE_TRACK = 'linear-gradient(90deg, hsl(0 100% 55%), hsl(45 100% 55%), hsl(90 100% 50%), hsl(150 100% 45%), hsl(200 100% 52%), hsl(250 100% 60%), hsl(300 100% 55%), hsl(340 100% 58%), hsl(360 100% 55%))';
 
-const CUBE_LINE_OPACITY = 0.62;
+const CUBE_LINE_OPACITY = 0.9;
 const HUE_OPACITY = 0.42;
 const MORPH_MS = 850;
 const SHAPE_AROUND = 96;
@@ -212,7 +212,7 @@ function createRingMesh(around) {
 	position.setUsage(THREE.DynamicDrawUsage);
 	geometry.setAttribute('position', position);
 	const material = new THREE.LineBasicMaterial({
-		color: 0xffffff,
+		color: 0x2b2140,
 		transparent: true,
 		opacity: 0,
 		depthWrite: false,
@@ -679,8 +679,8 @@ export function initCube() {
 
 	function drawOutline(ctx, viewKey, shape, space) {
 		const hueDeg = state.hue * 360;
-		ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-		ctx.lineWidth = Math.max(1, pickerScale);
+		ctx.strokeStyle = 'rgba(43, 33, 64, 0.7)';
+		ctx.lineWidth = Math.max(2, 2 * pickerScale);
 		ctx.beginPath();
 		if (viewKey === 'h') {
 			for (let i = 0; i <= 180; i++) {
@@ -720,11 +720,11 @@ export function initCube() {
 		const r = 6 * pickerScale;
 		ctx.beginPath();
 		ctx.arc(x, y, r, 0, TAU);
-		ctx.lineWidth = 4 * pickerScale;
-		ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-		ctx.stroke();
-		ctx.lineWidth = 2 * pickerScale;
+		ctx.lineWidth = 6 * pickerScale;
 		ctx.strokeStyle = '#ffffff';
+		ctx.stroke();
+		ctx.lineWidth = 3 * pickerScale;
+		ctx.strokeStyle = '#2b2140';
 		ctx.stroke();
 	}
 

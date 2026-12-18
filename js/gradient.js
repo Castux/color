@@ -49,7 +49,7 @@ export function initGradient() {
 
 	const state = {
 		count: 2,
-		colors: ['#000000', '#ffffff', '#563d7c', '#563d7c'],
+		colors: ['#ff9ec7', '#8fd8ff', '#ffd66e', '#a8e6c3'],
 	};
 
 	const cells = [];
