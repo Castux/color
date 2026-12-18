@@ -19,7 +19,7 @@ const CUBE_LINE_OPACITY = 0.62;
 const HUE_OPACITY = 0.42;
 const MORPH_MS = 850;
 const SHAPE_AROUND = 96;
-const SHAPE_SEGMENTS = 40;
+const SHAPE_SEGMENTS = 42; // multiple of 3 so the HSI kinks at 1/3 and 2/3 land on rows
 const RING_AROUND = 144;
 
 // Picker viewports (world units). Horizontal is centered on the gray axis;
@@ -108,7 +108,7 @@ const SPACES = {
 		symbol: 'i',
 		slice: intensitySlice,
 		track: () => 'linear-gradient(90deg, #050508 0%, #8d8d99 50%, #ffffff 100%)',
-		ideal: { solid: 'Bicone' },
+		ideal: { solid: 'Cone-cylinder-cone' },
 	},
 	hsv: {
 		name: 'HSV',
