@@ -6,9 +6,9 @@
 // level v is a ring around the diagonal with a per-angle radius:
 //
 //   cube  → the actual intersection of the cube with the plane sum = 3v
-//   hsi   → a cylinder (constant radius)
+//   hsi   → a double cone pinched at both black and white
 //   hsv   → a cone widening from black to white
-//   hsl   → a double cone pinched at both black and white
+//   hsl   → the same double cone (bicone)
 //
 // Pure math only (no Three.js) so it can run under Node's test runner.
 
@@ -110,10 +110,10 @@ export function sliceColor(shape, saturation, level, hueDeg, space = 'hsi') {
 	];
 }
 
-/** Radius of the ideal solid for `space` at level v in 0..1. */
+/** Radius of the ideal solid for `space` at level v in 0..1 (HSI and HSL share the bicone). */
 export function solidRadius(space, v) {
 	if (space === 'hsv') return SOLID_RADIUS * v;
-	if (space === 'hsl') return SOLID_RADIUS * (1 - Math.abs(2 * v - 1));
+	if (space === 'hsi' || space === 'hsl') return SOLID_RADIUS * (1 - Math.abs(2 * v - 1));
 	return SOLID_RADIUS;
 }
 

@@ -60,10 +60,10 @@ test('cubeRadius collapses to zero at black and white and matches the cube slice
 	close(cubeRadius(0.5, direction(redAngle)), Math.sqrt(3 / 8));
 });
 
-test('solidRadius defines the cylinder, cone and bicone profiles', () => {
-	close(solidRadius('hsi', 0), SOLID_RADIUS);
+test('solidRadius defines the cone and bicone profiles', () => {
+	close(solidRadius('hsi', 0), 0);
 	close(solidRadius('hsi', 0.5), SOLID_RADIUS);
-	close(solidRadius('hsi', 1), SOLID_RADIUS);
+	close(solidRadius('hsi', 1), 0);
 
 	close(solidRadius('hsv', 0), 0);
 	close(solidRadius('hsv', 0.5), SOLID_RADIUS * 0.5);
@@ -146,8 +146,8 @@ test('sliceBoundary projects raw HSV and HSL folded slices and sizes ideal solid
 	close(sliceBoundary('cube', 0, 0, 'hsl').radius, 0);
 	close(sliceBoundary('cube', 1, 0, 'hsl').radius, 0);
 
-	// Ideal solids: constant cylinder, linear cone, bicone.
-	close(sliceBoundary('hsi', 0.25, 0).radius, SOLID_RADIUS);
+	// Ideal solids: linear cone, bicone (HSI and HSL).
+	close(sliceBoundary('hsi', 0.25, 0).radius, SOLID_RADIUS * 0.5);
 	close(sliceBoundary('hsv', 0.25, 0).radius, SOLID_RADIUS * 0.25);
 	close(sliceBoundary('hsl', 0.25, 0).radius, SOLID_RADIUS * 0.5);
 	close(sliceBoundary('hsl', 0.75, 0).radius, SOLID_RADIUS * 0.5);
@@ -229,9 +229,9 @@ test('HSI and HSL grids match their profiles at the level ring', () => {
 			1e-6
 		);
 
-		// v = 1/4 (row 2) separates cylinder from bicone.
+		// v = 1/4 (row 2) is half-radius on the bicone.
 		const j = (2 * 8) * 3;
-		const expectedRadius = shape === 'hsi' ? SOLID_RADIUS : SOLID_RADIUS * 0.5;
+		const expectedRadius = SOLID_RADIUS * 0.5;
 		closeArray(
 			Array.from(grid.positions.subarray(j, j + 3)),
 			[-0.25 + expectedRadius * dir0[0], -0.25 + expectedRadius * dir0[1], -0.25 + expectedRadius * dir0[2]],

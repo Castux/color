@@ -108,7 +108,7 @@ const SPACES = {
 		symbol: 'i',
 		slice: intensitySlice,
 		track: () => 'linear-gradient(90deg, #050508 0%, #8d8d99 50%, #ffffff 100%)',
-		ideal: { solid: 'Cylinder' },
+		ideal: { solid: 'Bicone' },
 	},
 	hsv: {
 		name: 'HSV',
