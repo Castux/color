@@ -75,3 +75,7 @@ This repository started life as the original `Castux/color` experiments (image a
 - **Uploads:** images are scaled so the longest side is at most 640 px before analysis, matching the original tool's behavior. Unreadable or unsafe images show a toast instead of throwing.
 - **Plot sampling:** the 3D HCL plot displays up to 200,000 colors and the 2D Hue × Chroma plot up to 40,000 hue–chroma pairs. When a dense image exceeds either limit, the plot card says "Showing X of Y" so the view is never silently truncated.
 - **Browser support:** current Chrome, Safari, Firefox, and Edge (requires ES modules, import maps, `ResizeObserver`, and WebGL for the 3D plots).
+
+## License
+
+[MIT](LICENSE)
