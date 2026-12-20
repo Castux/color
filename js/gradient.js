@@ -1,17 +1,28 @@
-import { clamp255, hexToRgb, rgbToHex, interpolate, hslToHex } from './color.js';
+import { clamp255, hexToRgb, rgbToHex, interpolate, interpolateHsl, hslToHex } from './color.js';
 import { HclPlot } from './hcl-plot.js';
 import { createColorField, copyText, bindRadiogroup } from './ui.js';
 
 const GRID = 12;
 const TOTAL_CELLS = GRID * GRID;
+// Triangle of hexagons: row r (0 = top) holds r + 1 cells.
+const TRI_ROWS = 8;
+const TRI_CELLS = (TRI_ROWS * (TRI_ROWS + 1)) / 2;
+const HEX_ROW_PITCH = Math.sqrt(3) / 2; // pointy-top hex: row pitch in hex widths
+const HEX_HEIGHT = 2 / Math.sqrt(3); // hex height in hex widths
 
 const NAMES = {
 	2: ['Start', 'End'],
+	3: ['Top', 'Bottom left', 'Bottom right'],
 	4: ['Top left', 'Top right', 'Bottom left', 'Bottom right'],
 };
 
 function randomHexColors(count) {
 	const h = Math.random() * 360;
+	if (count === 3) {
+		return [h, (h + 100 + Math.random() * 40) % 360, (h + 220 + Math.random() * 40) % 360].map((hue) =>
+			hslToHex(hue, 0.68 + Math.random() * 0.3, 0.4 + Math.random() * 0.22)
+		);
+	}
 	if (count === 2) {
 		const h2 = (h + 100 + Math.random() * 140) % 360;
 		return [
@@ -32,7 +43,8 @@ export function initGradient() {
 	const stopCount = document.getElementById('stop-count');
 	const countButtons = Array.from(stopCount.querySelectorAll('[data-count]'));
 	const stopsEl = document.getElementById('stops');
-	const correctInput = document.getElementById('correct-lightness');
+	const interpMode = document.getElementById('interp-mode');
+	const modeButtons = Array.from(interpMode.querySelectorAll('[data-mode]'));
 	const randomButton = document.getElementById('grad-random');
 	const copyButton = document.getElementById('grad-copy');
 	const paletteTitle = document.getElementById('palette-title');
@@ -41,6 +53,7 @@ export function initGradient() {
 	const stripHex = document.getElementById('strip-hex');
 
 	bindRadiogroup(stopCount);
+	bindRadiogroup(interpMode);
 
 	const plot = new HclPlot(document.getElementById('gradient-hcl'), {
 		label: 'HCL scatter plot of the interpolated palette',
@@ -49,6 +62,7 @@ export function initGradient() {
 
 	const state = {
 		count: 2,
+		mode: 'rgb',
 		colors: ['#000000', '#ffffff', '#563d7c', '#563d7c'],
 	};
 
@@ -100,24 +114,60 @@ export function initGradient() {
 		stopsEl.classList.toggle('stops--four', count === 4);
 
 		const isStrip = count === 2;
-		const total = isStrip ? GRID : TOTAL_CELLS;
-		palette.className = `palette ${isStrip ? 'palette--strip' : 'palette--grid'}`;
+		const isHex = count === 3;
+		const total = cellTotal();
+		palette.className = `palette ${isStrip ? 'palette--strip' : isHex ? 'palette--hex' : 'palette--grid'}`;
 		for (let i = 0; i < TOTAL_CELLS; i++) {
 			cells[i].hidden = i >= total;
 			hexLabels[i].hidden = !isStrip || i >= GRID;
+			cells[i].style.cssText = '';
 		}
+		if (isHex) layoutHexes();
 		stripHex.hidden = !isStrip;
-		paletteTitle.textContent = isStrip ? 'Linear gradient' : 'Bilinear blend';
+		paletteTitle.textContent = isStrip ? 'Linear gradient' : isHex ? 'Triangular blend' : 'Bilinear blend';
+	}
+
+	function cellTotal() {
+		return state.count === 2 ? GRID : state.count === 3 ? TRI_CELLS : TOTAL_CELLS;
+	}
+
+	// Pointy-top hexagons positioned in percentages of the palette box, whose
+	// aspect ratio is set to match so the layout scales with the card.
+	function layoutHexes() {
+		const width = TRI_ROWS;
+		const height = (TRI_ROWS - 1) * HEX_ROW_PITCH + HEX_HEIGHT;
+		palette.style.aspectRatio = `${width} / ${height}`;
+		let i = 0;
+		for (let r = 0; r < TRI_ROWS; r++) {
+			for (let k = 0; k <= r; k++, i++) {
+				const style = cells[i].style;
+				style.left = `${(((TRI_ROWS - 1 - r) / 2 + k) / width) * 100}%`;
+				style.top = `${((r * HEX_ROW_PITCH) / height) * 100}%`;
+				style.width = `${100 / width}%`;
+				style.height = `${(HEX_HEIGHT / height) * 100}%`;
+			}
+		}
 	}
 
 	function computeResults() {
 		const colors = state.colors.map(hexToRgb);
-		const correct = correctInput.checked;
+		const mix = (a, b, x) =>
+			state.mode === 'hsl' ? interpolateHsl(a, b, x) : interpolate(a, b, x, state.mode === 'rgb-lightness');
 		const results = [];
 
 		if (state.count === 2) {
 			for (let j = 0; j < GRID; j++) {
-				results.push(interpolate(colors[0], colors[1], j / (GRID - 1), correct));
+				results.push(mix(colors[0], colors[1], j / (GRID - 1)));
+			}
+		} else if (state.count === 3) {
+			// Barycentric blend: the two bottom colors are mixed first, then
+			// that mix against the top color by the top weight.
+			const last = TRI_ROWS - 1;
+			for (let r = 0; r < TRI_ROWS; r++) {
+				for (let k = 0; k <= r; k++) {
+					const bottom = r === 0 ? colors[1] : mix(colors[1], colors[2], k / r);
+					results.push(mix(colors[0], bottom, r / last));
+				}
 			}
 		} else {
 			// Bilinear: interpolate the two horizontal pairs first, then blend
@@ -126,9 +176,9 @@ export function initGradient() {
 			// same behaviour as the original interp.js.
 			for (let i = 0; i < GRID; i++) {
 				for (let j = 0; j < GRID; j++) {
-					const c1 = interpolate(colors[0], colors[1], j / (GRID - 1), correct);
-					const c2 = interpolate(colors[2], colors[3], j / (GRID - 1), correct);
-					results.push(interpolate(c1, c2, i / (GRID - 1), correct));
+					const c1 = mix(colors[0], colors[1], j / (GRID - 1));
+					const c2 = mix(colors[2], colors[3], j / (GRID - 1));
+					results.push(mix(c1, c2, i / (GRID - 1)));
 				}
 			}
 		}
@@ -139,8 +189,7 @@ export function initGradient() {
 	function draw() {
 		const results = computeResults();
 		lastResults = results;
-		const correct = correctInput.checked;
-		const total = state.count === 2 ? GRID : TOTAL_CELLS;
+		const total = cellTotal();
 
 		for (let i = 0; i < total; i++) {
 			const hex = rgbToHex(results[i]);
@@ -152,11 +201,9 @@ export function initGradient() {
 			if (hexLabels[i]) hexLabels[i].textContent = hex.slice(1).toUpperCase();
 		}
 
-		if (state.count === 2) {
-			paletteSub.textContent = correct ? '12 steps · lightness corrected' : '12 steps · RGB lerp';
-		} else {
-			paletteSub.textContent = correct ? '12 × 12 · lightness corrected' : '12 × 12 · bilinear RGB lerp';
-		}
+		const count = state.count === 2 ? '12 steps' : state.count === 3 ? `${TRI_CELLS} hexagons` : '12 × 12';
+		const method = { rgb: 'RGB lerp', 'rgb-lightness': 'lightness corrected', hsl: 'HSL lerp' }[state.mode];
+		paletteSub.textContent = `${count} · ${method}`;
 
 		plot.setPoints(results.map((color) => [clamp255(color[0]), clamp255(color[1]), clamp255(color[2])]));
 	}
@@ -177,7 +224,17 @@ export function initGradient() {
 		button.addEventListener('click', () => setCount(Number(button.dataset.count)));
 	});
 
-	correctInput.addEventListener('change', draw);
+	modeButtons.forEach((button) => {
+		button.addEventListener('click', () => {
+			state.mode = button.dataset.mode;
+			modeButtons.forEach((other) => {
+				const active = other === button;
+				other.classList.toggle('is-active', active);
+				other.setAttribute('aria-checked', String(active));
+			});
+			draw();
+		});
+	});
 
 	randomButton.addEventListener('click', () => {
 		const colors = randomHexColors(state.count);
@@ -193,6 +250,10 @@ export function initGradient() {
 		let text;
 		if (state.count === 2) {
 			text = hexes.join(' ');
+		} else if (state.count === 3) {
+			const rows = [];
+			for (let r = 0, i = 0; r < TRI_ROWS; i += ++r) rows.push(hexes.slice(i, i + r + 1).join(' '));
+			text = rows.join('\n');
 		} else {
 			const rows = [];
 			for (let i = 0; i < GRID; i++) rows.push(hexes.slice(i * GRID, (i + 1) * GRID).join(' '));

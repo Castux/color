@@ -123,6 +123,31 @@ export function hslToHex(h, s, l) {
 	return rgbToHex(hslToRgb(h, s, l));
 }
 
+/** RGB (0..255) → [h 0..360, s 0..1, l 0..1] (HSL). */
+export function rgbToHsl(r, g, b) {
+	const [h, chroma, l] = hcl(r, g, b);
+	const denom = 1 - Math.abs(2 * l - 1);
+	const s = denom > 1e-9 ? Math.min(1, chroma / denom) : 0;
+	return [h * 360, s, l];
+}
+
+/**
+ * Interpolate two RGB colors (0..255) at position x (0..1) in HSL: hue takes
+ * the shortest way around the wheel, saturation and lightness shift linearly.
+ * A gray endpoint has no hue of its own, so it borrows the other color's.
+ */
+export function interpolateHsl(a, b, x) {
+	const [h1, s1, l1] = rgbToHsl(a[0], a[1], a[2]);
+	const [h2, s2, l2] = rgbToHsl(b[0], b[1], b[2]);
+	let hStart = h1;
+	let hEnd = h2;
+	if (s1 < 1e-6) hStart = h2;
+	else if (s2 < 1e-6) hEnd = h1;
+	let dh = ((hEnd - hStart + 540) % 360) - 180;
+	if (dh === -180) dh = 180;
+	return hslToRgb(hStart + dh * x, s1 + (s2 - s1) * x, l1 + (l2 - l1) * x);
+}
+
 /**
  * Interpolate two RGB colors (0..255) at position x (0..1).
  * With correctLightness the target lightness is interpolated linearly in HCL

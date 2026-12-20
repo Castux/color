@@ -1624,6 +1624,35 @@ select {
 	margin: 0 auto;
 }
 
+.palette--hex {
+	display: block;
+	position: relative;
+	max-width: 430px;
+	margin: 0 auto;
+	overflow: visible;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.palette--hex .swatch {
+	position: absolute;
+	clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+	transform: scale(1.07); /* overlap hides antialiasing seams between neighbors */
+}
+
+.palette--hex .swatch:hover {
+	transform: scale(1.1);
+	border-radius: 0;
+	box-shadow: none;
+	filter: brightness(1.12);
+}
+
+.palette--hex .swatch:focus-visible {
+	outline: 0;
+	transform: scale(1.1);
+	filter: brightness(1.25);
+}
+
 .swatch {
 	appearance: none;
 	position: relative;
