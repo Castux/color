@@ -2516,3 +2516,57 @@ body {
 .tab.is-active .tab__num {
 	background: #ffffff;
 }
+
+/* Extracted palette */
+
+.palette-bar {
+	display: flex;
+	height: 46px;
+	gap: 0;
+	border: 2px solid var(--line);
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: 2px 3px 0 var(--line);
+}
+
+.palette-bar__swatch {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-right: 2px solid var(--line);
+	cursor: pointer;
+	transition: filter 0.15s;
+}
+
+.palette-bar__swatch:last-child {
+	border-right: 0;
+}
+
+.palette-bar__swatch:hover,
+.palette-bar__swatch:focus-visible {
+	filter: brightness(1.08) saturate(1.1);
+}
+
+.palette-chips {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.palette-chips__swatch {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 34px;
+	padding: 0;
+	border: 2px solid var(--line);
+	border-radius: 9px;
+	box-shadow: 2px 2px 0 var(--line);
+	cursor: pointer;
+	transition: transform 0.2s var(--bounce);
+}
+
+.palette-chips__swatch:hover,
+.palette-chips__swatch:focus-visible {
+	transform: translateY(-2px) rotate(-3deg);
+}

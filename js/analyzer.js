@@ -2,7 +2,9 @@ import { HclPlot } from './hcl-plot.js';
 import { HcPlot } from './hc-plot.js';
 import { processPixels, analyzePixels, dominantHue } from './image-processing.js';
 import { SAMPLES, SAMPLE_W, SAMPLE_H, renderSample } from './samples.js';
-import { showToast } from './ui.js';
+import { extractPalette } from './palette.js';
+import { rgbToHex } from './color.js';
+import { showToast, copyText } from './ui.js';
 
 /** Longest side, in pixels, that an uploaded image is resized to. */
 const MAX_DIM = 640;
@@ -29,6 +31,8 @@ export function initAnalyzer() {
 	const statHc = document.getElementById('stat-hc');
 	const hcNote = document.getElementById('hc-note');
 	const hclNote = document.getElementById('hcl-note');
+	const paletteDominant = document.getElementById('palette-dominant');
+	const paletteAccents = document.getElementById('palette-accents');
 	const hueField = document.getElementById('replace-hue-field');
 	const hueSlider = document.getElementById('replace-hue');
 	const hueOutput = document.getElementById('replace-hue-value');
@@ -142,6 +146,26 @@ export function initAnalyzer() {
 		return true;
 	}
 
+	function paletteSwatch(entry, className) {
+		const hex = rgbToHex(entry.rgb);
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = className;
+		button.style.background = hex;
+		button.title = `${hex.toUpperCase()} · ${(entry.share * 100).toFixed(entry.share < 0.1 ? 1 : 0)}%`;
+		button.setAttribute('aria-label', `Copy ${hex.toUpperCase()}`);
+		button.addEventListener('click', () => copyText(hex, `Copied ${hex}`));
+		return button;
+	}
+
+	function renderPalette(palette) {
+		paletteDominant.replaceChildren(
+...palette.dominant.map((entry) => paletteSwatch(entry, 'palette-bar__swatch'))
+		);
+		paletteAccents.replaceChildren(...palette.accents.map((entry) => paletteSwatch(entry, 'palette-chips__swatch')));
+		paletteAccents.hidden = !palette.accents.length;
+	}
+
 	function render() {
 		if (!state.original) return;
 		const original = state.original;
@@ -157,6 +181,8 @@ export function initAnalyzer() {
 		const analysis = analyzePixels(processed.data);
 		statUnique.textContent = formatCount(analysis.uniqueCount);
 		statHc.textContent = formatCount(analysis.hcTotal);
+
+		renderPalette(extractPalette(processed.data));
 
 		const plotted = plot.setPoints(analysis.pixels);
 		hcPlot.setPoints(analysis.hcPoints);
