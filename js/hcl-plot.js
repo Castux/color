@@ -147,7 +147,7 @@ export class HclPlot {
 		// Guide rings + spokes.
 		this.guides = new THREE.LineSegments(
 			buildGuideGeometry(),
-			new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.11, depthWrite: false })
+			new THREE.LineBasicMaterial({ color: 0x2a2640, transparent: true, opacity: 0.2, depthWrite: false })
 		);
 		this.guides.frustumCulled = false;
 		this.scene.add(this.guides);
@@ -158,8 +158,8 @@ export class HclPlot {
 		for (const [r, g, b] of CUBE_CORNERS) {
 			const p = hclPoint(r, g, b);
 			cornerPos.push(p[0], p[1], p[2]);
-			// Lift dark corners toward white so black stays visible on the dark stage.
-			const lift = (v) => srgbToLinear(0.42 + 0.58 * (v / 255));
+			// Compress the range so both black and white corners stay visible on the light stage.
+			const lift = (v) => srgbToLinear(0.1 + 0.75 * (v / 255));
 			cornerCol.push(lift(r), lift(g), lift(b));
 		}
 		const cornerGeometry = new THREE.BufferGeometry();

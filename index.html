@@ -5,7 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Color Lab — color spaces, gradients &amp; blending</title>
 	<meta name="description" content="An interactive playground for color: slice the RGB cube in HSI, HSV and HSL, analyse the palette of an image, interpolate gradients and explore blend modes in HCL space.">
-	<meta name="theme-color" content="#08080d">
+	<meta name="theme-color" content="#fbf1c9">
 	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5f6d'/%3E%3Cstop offset='.35' stop-color='%23ffc371'/%3E%3Cstop offset='.65' stop-color='%2347e5bc'/%3E%3Cstop offset='1' stop-color='%236a6bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%230b0b12' fill-opacity='.28'/%3E%3C/svg%3E">
 	<link rel="stylesheet" href="css/styles.css">
 	<script type="importmap">
@@ -179,9 +179,6 @@
 									<button type="button" class="segmented__btn is-active" data-mode="cube" role="radio" aria-checked="true">Cube</button>
 									<button type="button" class="segmented__btn" data-mode="ideal" role="radio" aria-checked="false">Ideal</button>
 								</div>
-								<button type="button" class="ghost-btn" id="cube-replay" hidden aria-label="Replay morph into the ideal solid">
-									<span aria-hidden="true">↻</span> Replay
-								</button>
 								<button type="button" class="ghost-btn" id="cube-rotate-toggle" aria-pressed="true">
 									<i class="ghost-btn__dot"></i> Auto-rotate
 								</button>

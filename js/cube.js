@@ -251,7 +251,7 @@ function createRingMesh(around) {
 	position.setUsage(THREE.DynamicDrawUsage);
 	geometry.setAttribute('position', position);
 	const material = new THREE.LineBasicMaterial({
-		color: 0xffffff,
+		color: 0x2a2640,
 		transparent: true,
 		opacity: 0,
 		depthWrite: false,
@@ -353,7 +353,6 @@ export function initCube() {
 	const spaceChip = document.getElementById('cube-space-chip');
 	const levelChip = document.getElementById('cube-level-chip');
 	const rotateToggle = document.getElementById('cube-rotate-toggle');
-	const replayBtn = document.getElementById('cube-replay');
 	const spaceSeg = document.getElementById('space-seg');
 	const spaceButtons = Array.from(spaceSeg.querySelectorAll('[data-space]'));
 	const modeSeg = document.getElementById('cube-mode');
@@ -552,19 +551,6 @@ export function initCube() {
 		animateT(1);
 	}
 
-	function replayMorph() {
-		if (state.mode !== 'ideal' || reducedMotion.matches) return;
-		morph.animating = false;
-		morph.a = 'cube';
-		morph.b = state.space;
-		morph.t = 0;
-		morph.fromT = 0;
-		morph.targetT = 1;
-		applyMorphVisuals();
-		paintPickers();
-		animateT(1);
-	}
-
 	// ── 2D slice pickers ─────────────────────────────────────────────────────
 	// Both pickers are rasterised from the same slice math the stage uses:
 	//   horizontal → level cut viewed down the gray diagonal (hue = angle,
@@ -736,7 +722,7 @@ export function initCube() {
 
 	function drawOutline(ctx, viewKey, shape, space) {
 		const hueDeg = state.hue * 360;
-		ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+		ctx.strokeStyle = 'rgba(42, 38, 64, 0.4)';
 		ctx.lineWidth = Math.max(1, pickerScale);
 		ctx.beginPath();
 		if (viewKey === 'h') {
@@ -1036,7 +1022,6 @@ export function initCube() {
 			button.classList.toggle('is-active', active);
 			button.setAttribute('aria-checked', String(active));
 		});
-		replayBtn.hidden = state.mode !== 'ideal' || reducedMotion.matches;
 	}
 
 	function updateUI() {
@@ -1138,7 +1123,6 @@ export function initCube() {
 		});
 	});
 
-	replayBtn.addEventListener('click', replayMorph);
 
 	rotateToggle.addEventListener('click', () => {
 		state.autoRotate = !state.autoRotate;
