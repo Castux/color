@@ -2603,3 +2603,16 @@ body {
 	opacity: 0.5;
 	cursor: default;
 }
+
+.picker-readout {
+	cursor: pointer;
+}
+
+.picker-readout:hover {
+	background: rgba(120, 92, 30, 0.07);
+}
+
+.picker-readout:focus-visible {
+	outline: 3px solid var(--line);
+	outline-offset: 2px;
+}

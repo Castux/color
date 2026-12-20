@@ -9,7 +9,7 @@ import {
 	sliceBoundary,
 	sliceColor,
 } from './ideal-shapes.js';
-import { bindRadiogroup } from './ui.js';
+import { bindRadiogroup, copyText } from './ui.js';
 import { supportsWebGL } from './webgl.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -918,6 +918,19 @@ export function initCube() {
 	function pickedColor() {
 		return sliceColor(targetShape(), state.saturation, state.level, state.hue * 360, state.space);
 	}
+
+	const pickerReadout = document.getElementById('picker-readout');
+	const copyPicked = () => {
+		const hex = pickerHex.textContent;
+		copyText(hex, `Copied ${hex}`);
+	};
+	pickerReadout.addEventListener('click', copyPicked);
+	pickerReadout.addEventListener('keydown', (event) => {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			copyPicked();
+		}
+	});
 
 	function updatePickerReadout() {
 		const space = SPACES[state.space];
