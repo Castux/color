@@ -29,6 +29,45 @@ const HORIZ_HALF = 0.92;
 const VERT_X_MIN = -0.15;
 const VERT_Y_MAX = 1.06;
 const VERT_SPAN = 1.12;
+// A raw cube hue slice is the same triangle (black, white, pure hue) in every
+// space; only the ideal shapes are deformed. The picker draws it with its true
+// proportions: the black-white diagonal (length sqrt(3)) fills the unit level
+// axis and distances from the axis are divided by sqrt(3) to match.
+const CUBE_VERT_SCALE = 1 / Math.sqrt(3);
+
+function verticalRadius(shape, level, hueDeg, space) {
+	if (shape === 'cube') return sliceBoundary('cube', level, hueDeg, 'hsi').radius * CUBE_VERT_SCALE;
+	return sliceBoundary(shape, level, hueDeg, space).radius;
+}
+
+// Picker point [radius, height] of a (level, saturation) pair in the vertical
+// view. In a raw cube the height is the position along the gray diagonal.
+function verticalPoint(shape, level, sat, hueDeg, space) {
+	if (shape !== 'cube') return [sliceBoundary(shape, level, hueDeg, space).radius * sat, level];
+	const rgb = sliceColor('cube', sat, level, hueDeg, space).map((c) => c / 255);
+	const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+	const dist = Math.hypot(rgb[0] - mean, rgb[1] - mean, rgb[2] - mean);
+	return [dist * CUBE_VERT_SCALE, mean];
+}
+
+// Inverse of verticalPoint: the space's own level and saturation of the raw
+// cube color under a picker point (height m, horizontal distance x).
+function verticalPick(shape, m, x, hueDeg, space) {
+	if (shape !== 'cube') {
+		const boundary = sliceBoundary(shape, m, hueDeg, space).radius;
+		return { level: m, saturation: boundary > 1e-9 ? clamp01(Math.max(0, x) / boundary) : 0 };
+	}
+	const boundary = sliceBoundary('cube', m, hueDeg, 'hsi').radius * CUBE_VERT_SCALE;
+	const t = boundary > 1e-9 ? clamp01(Math.max(0, x) / boundary) : 0;
+	if (space === 'hsi') return { level: m, saturation: t };
+	const rgb = sliceColor('cube', t, m, hueDeg, 'hsi').map((c) => c / 255);
+	const max = Math.max(...rgb);
+	const min = Math.min(...rgb);
+	if (space === 'hsv') return { level: max, saturation: max > 1e-9 ? (max - min) / max : 0 };
+	const l = (max + min) / 2;
+	const chroma = 1 - Math.abs(2 * l - 1);
+	return { level: l, saturation: chroma > 1e-9 ? clamp01((max - min) / chroma) : 0 };
+}
 const HUE_STEPS = 720;
 const MAX_LAYER_CACHE = 6;
 
@@ -635,8 +674,8 @@ export function initCube() {
 			const alphaY = clamp01(edgeY + 0.5);
 			if (alphaY <= 0) continue;
 			const lv = clamp01(level);
-			const boundary = sliceBoundary(shape, lv, hueDeg, space);
-			const rad = boundary.radius;
+			const boundary = sliceBoundary(shape, lv, hueDeg, shape === 'cube' ? 'hsi' : space);
+			const rad = verticalRadius(shape, lv, hueDeg, space);
 			if (rad <= 1e-9) continue;
 			const gray = lv * 255;
 			const br = boundary.rgb;
@@ -708,7 +747,7 @@ export function initCube() {
 		} else {
 			for (let i = 0; i <= 64; i++) {
 				const level = i / 64;
-				const radius = sliceBoundary(shape, level, hueDeg, space).radius;
+				const radius = verticalRadius(shape, level, hueDeg, space);
 				const [x, y] = verticalToPixel(radius, level);
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
@@ -726,11 +765,10 @@ export function initCube() {
 		const hueDeg = state.hue * 360;
 		const level = clamp01(state.level);
 		const sat = clamp01(state.saturation);
-		const radius = sliceBoundary(shape, level, hueDeg, space).radius * sat;
 		const [x, y] =
 			viewKey === 'h'
-				? horizontalToPixel(radius, hueDeg)
-				: verticalToPixel(radius, level);
+				? horizontalToPixel(sliceBoundary(shape, level, hueDeg, space).radius * sat, hueDeg)
+				: verticalToPixel(...verticalPoint(shape, level, sat, hueDeg, space));
 		const r = 6 * pickerScale;
 		ctx.beginPath();
 		ctx.arc(x, y, r, 0, TAU);
@@ -756,7 +794,7 @@ export function initCube() {
 					? getLayerCanvas('h', `h|${shape}|${shape === 'cube' ? space : ''}|${state.level.toFixed(5)}`, () =>
 							renderHorizontalLayer(shape, space, state.level)
 						)
-					: getLayerCanvas('v', `v|${shape}|${shape === 'cube' ? space : ''}|${hueDeg.toFixed(2)}`, () =>
+					: getLayerCanvas('v', `v|${shape}|${shape === 'cube' ? 'hsi' : ''}|${hueDeg.toFixed(2)}`, () =>
 							renderVerticalLayer(shape, space, hueDeg)
 						);
 			ctx.globalAlpha = layer.alpha;
@@ -843,10 +881,10 @@ export function initCube() {
 		const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
 		const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
 		const worldX = VERT_X_MIN + nx * VERT_SPAN;
-		const level = clamp01(VERT_Y_MAX - ny * VERT_SPAN);
-		const boundary = sliceBoundary(targetShape(), level, state.hue * 360, state.space).radius;
-		state.level = level;
-		state.saturation = boundary > 1e-9 ? clamp01(Math.max(0, worldX) / boundary) : 0;
+		const height = clamp01(VERT_Y_MAX - ny * VERT_SPAN);
+		const picked = verticalPick(targetShape(), height, worldX, state.hue * 360, state.space);
+		state.level = picked.level;
+		state.saturation = picked.saturation;
 		syncLevelSlider();
 		applySlice();
 		updateUI();
