@@ -13,6 +13,7 @@ import {
 	shapePolar,
 	shapeCenterRgb,
 	buildShapeGrid,
+	cornerPosition,
 	gridIndex,
 	blendGrids,
 } from '../js/ideal-shapes.js';
@@ -276,4 +277,23 @@ test('blendGrids interpolates positions and colors linearly', () => {
 	blendGrids(a, b, 0.25, positions, colors);
 	closeArray(Array.from(positions), [0.5, 2.5, 5]);
 	closeArray(Array.from(colors), [0.75, 0.25, 0]);
+});
+
+test('cornerPosition keeps cube corners, and places ideal corners on their rim', () => {
+	assert.deepEqual(cornerPosition('cube', [1, 0, 1]), [1, 0, 1]);
+	// black and white sit on the axis for every shape
+	for (const shape of ['hsi', 'hsv', 'hsl']) {
+		assert.deepEqual(cornerPosition(shape, [0, 0, 0]), [0, 0, 0]);
+		assert.deepEqual(cornerPosition(shape, [1, 1, 1]), [1, 1, 1]);
+	}
+	// every ideal corner of a pure color lies on the solid's boundary at its own level
+	const levelOf = { hsv: (c) => Math.max(...c), hsl: (c) => (Math.max(...c) + Math.min(...c)) / 2, hsi: (c) => (c[0] + c[1] + c[2]) / 3 };
+	for (const shape of ['hsi', 'hsv', 'hsl']) {
+		for (const corner of [[1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1], [1, 0, 1]]) {
+			const level = levelOf[shape](corner);
+			const p = cornerPosition(shape, corner);
+			const offset = Math.hypot(p[0] - level, p[1] - level, p[2] - level);
+			assert.ok(Math.abs(offset - solidRadius(shape, level)) < 1e-9, `${shape} ${corner}`);
+		}
+	}
 });

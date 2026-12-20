@@ -5,6 +5,7 @@ import {
 	blendGrids,
 	gridIndex,
 	shapePolar,
+	cornerPosition,
 	sliceBoundary,
 	sliceColor,
 } from './ideal-shapes.js';
@@ -262,6 +263,30 @@ function createRingMesh(around) {
 	return ring;
 }
 
+// Corner dot: an ink ring around a white disc, tinted by the vertex color, so
+// the white corner still reads on a white stage.
+function makeCornerTexture() {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 64;
+	const ctx = canvas.getContext('2d');
+	ctx.fillStyle = '#4a3d5c';
+	ctx.beginPath();
+	ctx.arc(32, 32, 29, 0, TAU);
+	ctx.fill();
+	ctx.fillStyle = '#ffffff';
+	ctx.beginPath();
+	ctx.arc(32, 32, 22, 0, TAU);
+	ctx.fill();
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}
+
+/**
+ * The cube's wireframe: a soft ink underlay (so near-white edges stay visible
+ * on the white stage) and the colored edges. Each child keeps its full opacity
+ * in userData so the morph can fade the group.
+ */
 function makeCubeLines() {
 	const box = new THREE.BoxGeometry(1, 1, 1);
 	const edges = new THREE.EdgesGeometry(box);
@@ -276,13 +301,62 @@ function makeCubeLines() {
 	}
 	edges.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-	const material = new THREE.LineBasicMaterial({
-		vertexColors: true,
-		transparent: true,
-		opacity: CUBE_LINE_OPACITY,
-		depthWrite: false,
-	});
-	return new THREE.LineSegments(edges, material);
+	const group = new THREE.Group();
+	const add = (object, baseOpacity) => {
+		object.userData.baseOpacity = baseOpacity;
+		object.material.opacity = baseOpacity;
+		group.add(object);
+	};
+
+	add(
+		new THREE.LineSegments(
+			edges,
+			new THREE.LineBasicMaterial({ color: 0x4a3d5c, transparent: true, depthWrite: false })
+		),
+		0.3
+	);
+	add(
+		new THREE.LineSegments(
+			edges,
+			new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })
+		),
+		CUBE_LINE_OPACITY
+	);
+
+	return group;
+}
+
+/** The 8 cube corners, in the order used for their dots. */
+const CORNERS = [];
+for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) CORNERS.push([x, y, z]);
+
+/** A dot at each cube corner; the morph repositions them (see writeCorners). */
+function makeCornerDots() {
+	const colors = [];
+	for (const [x, y, z] of CORNERS) colors.push(srgbToLinear(x), srgbToLinear(y), srgbToLinear(z));
+	const geometry = new THREE.BufferGeometry();
+	const position = new THREE.BufferAttribute(new Float32Array(CORNERS.length * 3), 3);
+	position.setUsage(THREE.DynamicDrawUsage);
+	geometry.setAttribute('position', position);
+	geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+	const dots = new THREE.Points(
+		geometry,
+		new THREE.PointsMaterial({
+			size: 13,
+			sizeAttenuation: false,
+			map: makeCornerTexture(),
+			vertexColors: true,
+			transparent: true,
+			// Always on top: the dots sit on the solid's surface, where the depth
+			// test would clip them in half or hide the far ones.
+			depthTest: false,
+			depthWrite: false,
+			alphaTest: 0.05,
+		})
+	);
+	dots.frustumCulled = false;
+	dots.renderOrder = 3;
+	return dots;
 }
 
 function hueSrgb(hue) {
@@ -313,6 +387,8 @@ function createScene(canvas) {
 
 	const lines = makeCubeLines();
 	world.add(lines);
+	const corners = makeCornerDots();
+	world.add(corners);
 
 	const sliceMesh = createFanMesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }));
 	world.add(sliceMesh);
@@ -332,7 +408,7 @@ function createScene(canvas) {
 	// Stand the cube on its gray diagonal so lightness runs vertically.
 	world.quaternion.setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
 
-	return { renderer, scene, camera, world, sliceMesh, hueMesh, lines };
+	return { renderer, scene, camera, world, sliceMesh, hueMesh, lines, corners };
 }
 
 export function initCube() {
@@ -412,7 +488,7 @@ export function initCube() {
 		animating: false,
 	};
 
-	const view = { theta: 0.72, elev: 0.36, distance: 2.95 };
+	const view = { theta: 0.72, elev: 0.36, distance: 3.45 };
 	const defaults = { theta: 0.72, elev: 0.36 };
 
 	let mainActive = false;
@@ -448,6 +524,19 @@ export function initCube() {
 		color.needsUpdate = true;
 	}
 
+	// Corner dots follow the same morph as the surface: each rides from its
+	// place on shape a to its place on shape b.
+	function writeCorners() {
+		const position = main.corners.geometry.getAttribute('position');
+		const t = morph.t;
+		CORNERS.forEach((corner, i) => {
+			const a = cornerPosition(morph.a, corner);
+			const b = cornerPosition(morph.b, corner);
+			for (let k = 0; k < 3; k++) position.array[i * 3 + k] = a[k] * (1 - t) + b[k] * t - 0.5;
+		});
+		position.needsUpdate = true;
+	}
+
 	function writeRing() {
 		const position = ringMesh.geometry.getAttribute('position');
 		const level = state.level;
@@ -473,8 +562,9 @@ export function initCube() {
 		const hasCube = cw > 0.004;
 		const hasSolid = cw < 0.996;
 
+		writeCorners();
 		main.lines.visible = hasCube;
-		main.lines.material.opacity = CUBE_LINE_OPACITY * cw;
+		for (const line of main.lines.children) line.material.opacity = line.userData.baseOpacity * cw;
 
 		main.sliceMesh.visible = hasCube;
 		main.sliceMesh.material.opacity = cw;
@@ -951,7 +1041,7 @@ export function initCube() {
 
 	function updateMainCamera() {
 		const aspect = main.camera.aspect || 1;
-		const fit = Math.max(1, 0.86 / aspect);
+		const fit = Math.max(1, 1.0 / aspect);
 		const d = view.distance * fit;
 		const cosElev = Math.cos(view.elev);
 		main.camera.position.set(

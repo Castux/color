@@ -33,6 +33,7 @@ export function initAnalyzer() {
 	const hclNote = document.getElementById('hcl-note');
 	const paletteDominant = document.getElementById('palette-dominant');
 	const paletteAccents = document.getElementById('palette-accents');
+	const paletteCopy = document.getElementById('palette-copy');
 	const hueField = document.getElementById('replace-hue-field');
 	const hueSlider = document.getElementById('replace-hue');
 	const hueOutput = document.getElementById('replace-hue-value');
@@ -158,7 +159,11 @@ export function initAnalyzer() {
 		return button;
 	}
 
+	let paletteHexes = [];
+
 	function renderPalette(palette) {
+		paletteHexes = [...palette.dominant, ...palette.accents].map((entry) => rgbToHex(entry.rgb));
+		paletteCopy.disabled = !paletteHexes.length;
 		paletteDominant.replaceChildren(
 ...palette.dominant.map((entry) => paletteSwatch(entry, 'palette-bar__swatch'))
 		);
@@ -295,6 +300,10 @@ export function initAnalyzer() {
 
 	compareButtons.forEach((button) => {
 		button.addEventListener('click', () => setCompare(button.dataset.compare));
+	});
+
+	paletteCopy.addEventListener('click', () => {
+		if (paletteHexes.length) copyText(paletteHexes.join(' '), `Copied ${paletteHexes.length} colors`);
 	});
 
 	function syncHueSlider() {

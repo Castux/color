@@ -2570,3 +2570,36 @@ body {
 .palette-chips__swatch:focus-visible {
 	transform: translateY(-2px) rotate(-3deg);
 }
+
+/* Field label with an action button on the right */
+.field__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.field__head .field__label {
+	margin-bottom: 0;
+}
+
+.ghost-btn--sm {
+	padding: 4px 10px;
+	font-size: 12px;
+}
+
+.ghost-btn--sm svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ghost-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}

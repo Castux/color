@@ -13,7 +13,7 @@
 //
 // Pure math only (no Three.js) so it can run under Node's test runner.
 
-import { TAU, clamp01, hslToRgb, srgbToLinear } from './color.js';
+import { TAU, clamp01, hcl, hslToRgb, srgbToLinear } from './color.js';
 
 /** Radius shared by the ideal solids, between the cube slice's inscribed and circumscribed radii. */
 export const SOLID_RADIUS = 0.66;
@@ -140,6 +140,26 @@ export function cubeRgb(level, radius, dir) {
 		clamp01(level + radius * dir[1]) * 255,
 		clamp01(level + radius * dir[2]) * 255,
 	];
+}
+
+/**
+ * Where a corner of the RGB cube (each channel 0 or 1) sits on a shape, in raw
+ * cube coordinates. On the cube it stays put; on an ideal solid it goes to that
+ * color's own (hue, level) spot on the rim: red at v = 1 on the HSV cone's lip,
+ * at the equator of the HSL bicone, one third of the way up the HSI solid.
+ * Black and white sit on the axis.
+ */
+export function cornerPosition(shape, corner) {
+	if (shape === 'cube') return corner.slice();
+	const [r, g, b] = corner;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const level = shape === 'hsv' ? max : shape === 'hsl' ? (max + min) / 2 : (r + g + b) / 3;
+	if (max === min) return [level, level, level];
+	const hueDeg = hcl(r * 255, g * 255, b * 255)[0] * 360;
+	const dir = direction(hueToAngle(hueDeg));
+	const radius = solidRadius(shape, level);
+	return [level + radius * dir[0], level + radius * dir[1], level + radius * dir[2]];
 }
 
 /** Boundary point of a shape at a level: its direction, radius and RGB. */
