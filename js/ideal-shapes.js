@@ -171,7 +171,12 @@ export function shapeCenterRgb(shape, level) {
  * close automatically while pinched shapes simply collapse at the ends.
  * Positions are centered RGB coords; colors are linear for Three.js.
  */
-export function buildShapeGrid(shape, { around = 96, segments = 40 } = {}) {
+export function buildShapeGrid(shape, { around = 96, segments = 40, cubeSpace = null } = {}) {
+	// With cubeSpace 'hsv' the cube's rows follow HSV's own value (max channel)
+	// instead of the gray-diagonal level, so row v pairs with the cone's row v:
+	// the three black faces run up the sides and the three white faces are the
+	// top cap, which a morph lifts flat while the white corner stays put.
+	const hsvCube = shape === 'cube' && cubeSpace === 'hsv';
 	const rows = segments + 3;
 	const count = rows * around;
 	const positions = new Float32Array(count * 3);
@@ -188,7 +193,10 @@ export function buildShapeGrid(shape, { around = 96, segments = 40 } = {}) {
 			let raw;
 			let rgb;
 
-			if (isCenter) {
+			if (hsvCube && !isCenter) {
+				rgb = solidRgb('hsv', 1, level, hueAt((u / around) * TAU));
+				raw = [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
+			} else if (isCenter) {
 				raw = [level, level, level];
 				rgb = shapeCenterRgb(shape, level);
 			} else {

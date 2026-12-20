@@ -376,16 +376,15 @@ export function initCube() {
 
 	const grids = new Map();
 	function getGrid(shape) {
-		if (!grids.has(shape)) {
-			grids.set(shape, buildShapeGrid(shape, { around: SHAPE_AROUND, segments: SHAPE_SEGMENTS }));
+		// The raw cube's rows follow HSV value when the space is HSV, so its
+		// morph to the cone lifts the white faces flat instead of sliding rows.
+		const cubeSpace = shape === 'cube' && state.space === 'hsv' ? 'hsv' : null;
+		const key = cubeSpace ? 'cube-hsv' : shape;
+		if (!grids.has(key)) {
+			grids.set(key, buildShapeGrid(shape, { around: SHAPE_AROUND, segments: SHAPE_SEGMENTS, cubeSpace }));
 		}
-		return grids.get(shape);
+		return grids.get(key);
 	}
-
-	const shapeMesh = createShapeMesh(getGrid('cube'));
-	main.world.add(shapeMesh);
-	const ringMesh = createRingMesh(RING_AROUND);
-	main.world.add(ringMesh);
 
 	const state = {
 		space: 'hsi',
@@ -395,6 +394,11 @@ export function initCube() {
 		autoRotate: !reducedMotion.matches,
 		mode: 'cube',
 	};
+
+	const shapeMesh = createShapeMesh(getGrid('cube'));
+	main.world.add(shapeMesh);
+	const ringMesh = createRingMesh(RING_AROUND);
+	main.world.add(ringMesh);
 
 	// The 3D stage is always a blend of shape morph.a and morph.b at morph.t.
 	// Settled states keep a === b and t === 1; a cube↔ideal toggle or a space
