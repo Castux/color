@@ -171,10 +171,10 @@ export class HclPlot {
 				size: 0.06,
 				map: getDiamondTexture(),
 				vertexColors: true,
-				transparent: true,
-				opacity: 0.95,
-				depthWrite: false,
-				alphaTest: 0.02,
+				transparent: false,
+				depthWrite: true,
+				alphaToCoverage: true,
+				alphaTest: 0.1,
 			})
 		);
 		this.corners.frustumCulled = false;
@@ -284,11 +284,14 @@ export class HclPlot {
 			size,
 			map: getPointTexture(),
 			vertexColors: true,
-			transparent: true,
-			opacity: 0.94,
-			depthWrite: false,
+			// Opaque sprites that write depth, so near points hide far ones
+			// whatever order they sit in the buffer; alpha-to-coverage keeps
+			// the round edges smooth.
+			transparent: false,
+			depthWrite: true,
 			sizeAttenuation: true,
-			alphaTest: 0.02,
+			alphaToCoverage: true,
+			alphaTest: 0.1,
 		});
 
 		this.points = new THREE.Points(geometry, material);

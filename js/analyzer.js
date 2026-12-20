@@ -1,7 +1,7 @@
 import { HclPlot } from './hcl-plot.js';
 import { HcPlot } from './hc-plot.js';
-import { processPixels, analyzePixels } from './image-processing.js';
-import { SAMPLES, SAMPLE_W, SAMPLE_H } from './samples.js';
+import { processPixels, analyzePixels, dominantHue } from './image-processing.js';
+import { SAMPLES, SAMPLE_W, SAMPLE_H, renderSample } from './samples.js';
 import { showToast } from './ui.js';
 
 /** Longest side, in pixels, that an uploaded image is resized to. */
@@ -29,6 +29,13 @@ export function initAnalyzer() {
 	const statHc = document.getElementById('stat-hc');
 	const hcNote = document.getElementById('hc-note');
 	const hclNote = document.getElementById('hcl-note');
+	const hueField = document.getElementById('replace-hue-field');
+	const hueSlider = document.getElementById('replace-hue');
+	const hueOutput = document.getElementById('replace-hue-value');
+	hueSlider.style.setProperty(
+		'--track',
+		`linear-gradient(90deg, ${Array.from({ length: 13 }, (_, i) => `hsl(${i * 30} 100% 55%)`).join(', ')})`
+	);
 
 	const plot = new HclPlot(document.getElementById('image-hcl'), {
 		label: 'HCL scatter plot of the unique colors in the analysed image',
@@ -45,6 +52,7 @@ export function initAnalyzer() {
 		processed: null,
 		compare: 'processed',
 		activeSample: 'sunset',
+		replaceHue: 0,
 	};
 
 	// ── Sample images ────────────────────────────────────────────────────────
@@ -57,6 +65,10 @@ export function initAnalyzer() {
 		return canvas.toDataURL('image/jpeg', 0.82);
 	}
 
+	function sampleThumb(sample) {
+		return sample.src || buildSampleThumb(sample);
+	}
+
 	SAMPLES.forEach((sample) => {
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -66,7 +78,7 @@ export function initAnalyzer() {
 
 		const img = document.createElement('img');
 		img.alt = '';
-		img.src = buildSampleThumb(sample);
+		img.src = sampleThumb(sample);
 		const label = document.createElement('span');
 		label.textContent = sample.name;
 
@@ -118,6 +130,9 @@ export function initAnalyzer() {
 		const width = canvas.width;
 		const height = canvas.height;
 		state.original = original;
+		// A new image starts with its own dominant hue as the replacement.
+		state.replaceHue = dominantHue(original.data);
+		syncHueSlider();
 		imageCanvas.width = width;
 		imageCanvas.height = height;
 		imageName.textContent = name;
@@ -132,6 +147,7 @@ export function initAnalyzer() {
 		const original = state.original;
 		const processed = processPixels(original.data, original.width, original.height, {
 			hue: chHue.checked,
+			replaceHue: state.replaceHue,
 			saturation: chSaturation.checked,
 			lightness: chLightness.checked,
 		});
@@ -162,13 +178,14 @@ export function initAnalyzer() {
 
 	// ── Loading images ───────────────────────────────────────────────────────
 
-	function loadSample(id) {
+	async function loadSample(id) {
 		const sample = SAMPLES.find((item) => item.id === id) || SAMPLES[0];
-		const canvas = document.createElement('canvas');
-		canvas.width = SAMPLE_W;
-		canvas.height = SAMPLE_H;
-		sample.draw(canvas.getContext('2d'), SAMPLE_W, SAMPLE_H);
-		if (!setSource(canvas, `Sample · ${sample.name}`)) return;
+		const canvas = await renderSample(sample);
+		if (!canvas) {
+			showToast('Could not load that sample');
+			return;
+		}
+		if (!setSource(canvas, `Sample · ${sample.name}`, sample.credit || sample.name)) return;
 		state.activeSample = sample.id;
 		syncSampleButtons();
 	}
@@ -254,7 +271,23 @@ export function initAnalyzer() {
 		button.addEventListener('click', () => setCompare(button.dataset.compare));
 	});
 
-	[chHue, chSaturation, chLightness].forEach((input) => input.addEventListener('change', render));
+	function syncHueSlider() {
+		hueSlider.value = String(Math.round(state.replaceHue));
+		hueOutput.textContent = `${Math.round(state.replaceHue)}°`;
+		hueField.classList.toggle('is-replacing', !chHue.checked);
+	}
+
+	hueSlider.addEventListener('input', () => {
+		state.replaceHue = Number(hueSlider.value);
+		hueOutput.textContent = `${Math.round(state.replaceHue)}°`;
+		render();
+	});
+
+	chHue.addEventListener('change', () => {
+		syncHueSlider();
+		render();
+	});
+	[chSaturation, chLightness].forEach((input) => input.addEventListener('change', render));
 
 	// ── Boot ─────────────────────────────────────────────────────────────────
 

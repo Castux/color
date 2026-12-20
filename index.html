@@ -30,20 +30,20 @@
 				</span>
 			</a>
 			<nav class="tabs" aria-label="Tools">
-				<a class="tab" href="#cube" data-view="cube">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2L12 2.5Z"/><path d="M3.5 7.2 12 12l8.5-4.8M12 12v9.5"/></svg>
+				<a class="tab" href="#cube" data-view="cube" title="Color space explorer">
+					<span class="tab__num" aria-hidden="true">01</span>
 					<span>Cube</span>
 				</a>
-				<a class="tab" href="#image" data-view="image">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 4.8-4.6 3.4 3.2 2.8-2.6L21 18.5"/></svg>
+				<a class="tab" href="#image" data-view="image" title="Image palette analyser">
+					<span class="tab__num" aria-hidden="true">02</span>
 					<span>Image</span>
 				</a>
-				<a class="tab" href="#gradient" data-view="gradient">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h16"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+				<a class="tab" href="#gradient" data-view="gradient" title="Color interpolation">
+					<span class="tab__num" aria-hidden="true">03</span>
 					<span>Gradient</span>
 				</a>
-				<a class="tab" href="#blend" data-view="blend">
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+				<a class="tab" href="#blend" data-view="blend" title="Blend modes">
+					<span class="tab__num" aria-hidden="true">04</span>
 					<span>Blend</span>
 				</a>
 			</nav>
@@ -199,6 +199,7 @@
 				<p class="eyebrow" id="image-title"><span>02</span> Image palette analyser</p>
 			</header>
 
+			<div class="image-grid">
 			<div class="analyzer-layout">
 				<div class="panel preview-card">
 					<div class="panel__head">
@@ -236,25 +237,28 @@
 					<div class="field">
 						<span class="field__label">Keep channels</span>
 						<div class="toggles">
-							<label class="toggle">
+							<label class="toggle toggle--hue" id="replace-hue-field">
 								<input type="checkbox" id="ch-hue" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Hue</strong><small>Keep the color identity</small></span>
+								<span class="toggle__text">
+									<span class="toggle__title"><strong>Hue</strong><output id="replace-hue-value" for="replace-hue">0°</output></span>
+									<input type="range" id="replace-hue" class="range range--hue toggle__replace" min="0" max="360" step="1" value="0" aria-label="Replacement hue">
+								</span>
 							</label>
 							<label class="toggle">
 								<input type="checkbox" id="ch-saturation" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Saturation</strong><small>Keep the colorfulness</small></span>
+								<span class="toggle__text"><strong>Saturation</strong></span>
 							</label>
 							<label class="toggle">
 								<input type="checkbox" id="ch-lightness" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Lightness</strong><small>Keep the brightness</small></span>
+								<span class="toggle__text"><strong>Lightness</strong></span>
 							</label>
 						</div>
 					</div>
 
-					<div class="field">
+<div class="field">
 						<span class="field__label">Or try a sample</span>
 						<div class="samples" id="samples"></div>
 					</div>
@@ -286,6 +290,7 @@
 					<p class="plot-note" id="hcl-note" hidden></p>
 					<div class="plot3d" id="image-hcl"></div>
 				</div>
+			</div>
 			</div>
 		</section>
 
