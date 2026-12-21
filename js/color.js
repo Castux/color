@@ -118,6 +118,25 @@ export function hslToRgb(h, s, l) {
 	return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
 }
 
+/** RGB (0..255) → HSL (h 0..360, s/l 0..1). Gray colors report hue 0. */
+export function rgbToHsl(r, g, b) {
+	const rn = r / 255;
+	const gn = g / 255;
+	const bn = b / 255;
+	const max = Math.max(rn, gn, bn);
+	const min = Math.min(rn, gn, bn);
+	const l = (max + min) / 2;
+	const d = max - min;
+	if (d < 1e-12) return [0, 0, l];
+
+	const s = d / (1 - Math.abs(2 * l - 1));
+	let h;
+	if (max === rn) h = ((gn - bn) / d) % 6;
+	else if (max === gn) h = (bn - rn) / d + 2;
+	else h = (rn - gn) / d + 4;
+	return [(h * 60 + 360) % 360, s, l];
+}
+
 /** HSL (h 0..360, s/l 0..1) → #rrggbb lowercase. */
 export function hslToHex(h, s, l) {
 	return rgbToHex(hslToRgb(h, s, l));
@@ -150,6 +169,22 @@ export function interpolate(a, b, x, correctLightness) {
 	}
 
 	return p;
+}
+
+/**
+ * Interpolate two RGB colors (0..255) linearly in HSL. Hue takes the shorter
+ * way around the wheel. A color with no hue of its own (gray, black or white)
+ * borrows the other color's hue so the blend does not sweep through the wheel.
+ * Returns unclamped floats like `interpolate`.
+ */
+export function interpolateHsl(a, b, x) {
+	const [h1, s1, l1] = rgbToHsl(a[0], a[1], a[2]);
+	const [h2, s2, l2] = rgbToHsl(b[0], b[1], b[2]);
+	const hueless = (s, l) => s < 1e-9 || l < 1e-9 || l > 1 - 1e-9;
+	const start = hueless(s1, l1) ? (hueless(s2, l2) ? 0 : h2) : h1;
+	const end = hueless(s2, l2) ? start : h2;
+	const delta = ((end - start + 540) % 360) - 180;
+	return hslToRgb(start + delta * x, s1 + (s2 - s1) * x, l1 + (l2 - l1) * x);
 }
 
 // ── Blend modes (from mult.js) ──────────────────────────────────────────────

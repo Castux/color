@@ -296,6 +296,7 @@
 						<span class="field__label" id="stop-count-label">Stops</span>
 						<div class="segmented" id="stop-count" role="radiogroup" aria-labelledby="stop-count-label">
 							<button type="button" class="segmented__btn is-active" data-count="2" role="radio" aria-checked="true">2 colors</button>
+							<button type="button" class="segmented__btn" data-count="3" role="radio" aria-checked="false">3 colors</button>
 							<button type="button" class="segmented__btn" data-count="4" role="radio" aria-checked="false">4 corners</button>
 						</div>
 					</div>
@@ -305,11 +306,20 @@
 						<div class="stops" id="stops" aria-labelledby="stops-label"></div>
 					</div>
 
-					<label class="toggle">
-						<input type="checkbox" id="correct-lightness">
-						<span class="toggle__ui" aria-hidden="true"></span>
-						<span class="toggle__text"><strong>Correct lightness</strong><small>Interpolate lightness linearly in HCL</small></span>
-					</label>
+					<div class="field">
+						<span class="field__label" id="interp-mode-label">Interpolation</span>
+						<div class="segmented segmented--stack" id="interp-mode" role="radiogroup" aria-labelledby="interp-mode-label">
+							<button type="button" class="segmented__btn is-active" data-interp="rgb" role="radio" aria-checked="true">
+								<strong>RGB</strong><small>Plain</small>
+							</button>
+							<button type="button" class="segmented__btn" data-interp="lightness" role="radio" aria-checked="false">
+								<strong>RGB</strong><small>Lightness fixed</small>
+							</button>
+							<button type="button" class="segmented__btn" data-interp="hsl" role="radio" aria-checked="false">
+								<strong>HSL</strong><small>Shortest hue</small>
+							</button>
+						</div>
+					</div>
 
 					<div class="btn-row">
 						<button type="button" class="btn btn--ghost" id="grad-random">

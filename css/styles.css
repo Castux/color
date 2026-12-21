@@ -1543,9 +1543,6 @@ select {
 	display: grid;
 	width: 100%;
 	overflow: hidden;
-	border-radius: 16px;
-	border: 3px solid var(--ink);
-	box-shadow: var(--shadow);
 }
 
 .palette--strip {
@@ -1562,6 +1559,29 @@ select {
 	margin: 0 auto;
 }
 
+.palette--tri {
+	overflow: visible;
+	max-width: 430px;
+	margin: 0 auto;
+}
+
+/* Hexagon swatches: flat, borderless, tiled edge to edge like the other palettes. */
+.palette--tri .swatch--hex {
+	clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+	transform: scale(1.03); /* hides hairline seams between neighbors */
+}
+
+.palette--tri .swatch--hex:hover {
+	transform: scale(1.14);
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.palette--tri .swatch--hex:focus-visible {
+	outline: none;
+	transform: scale(1.14);
+}
+
 .swatch {
 	appearance: none;
 	position: relative;
@@ -1571,7 +1591,7 @@ select {
 	margin: 0;
 	padding: 0;
 	border: 0;
-	background: #000;
+	background: var(--c, #000);
 	cursor: pointer;
 	transition: transform 0.14s var(--ease), box-shadow 0.14s;
 }

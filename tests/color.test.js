@@ -14,7 +14,9 @@ import {
 	normalizeHex,
 	hslToRgb,
 	hslToHex,
+	rgbToHsl,
 	interpolate,
+	interpolateHsl,
 	BLEND_MODES,
 	getBlendMode,
 	applyBlend,
@@ -208,4 +210,38 @@ test('applyBlend accepts a mode object or name and can write into an output arra
 	assert.equal(returned, out);
 	assert.deepEqual(out, [0.5, 0.25, 0]);
 	assert.deepEqual(applyBlend('Multiply', [1, 0.5, 0], [0.5, 0.5, 0.5]), [0.5, 0.25, 0]);
+});
+
+test('rgbToHsl inverts hslToRgb and reports gray as hue 0', () => {
+	for (const [h, s, l] of [[0, 1, 0.5], [75, 0.6, 0.3], [200, 0.9, 0.7], [330, 0.4, 0.5]]) {
+		const [r, g, b] = hslToRgb(h, s, l);
+		const [h2, s2, l2] = rgbToHsl(r, g, b);
+		close(h2, h, 1e-6);
+		close(s2, s, 1e-9);
+		close(l2, l, 1e-9);
+	}
+	assert.deepEqual(rgbToHsl(128, 128, 128).slice(0, 2), [0, 0]);
+});
+
+test('interpolateHsl takes the shorter way around the hue wheel', () => {
+	// Red (0°) to magenta-ish 300° goes backwards through 330°, not through green.
+	const red = hslToRgb(0, 1, 0.5);
+	const violet = hslToRgb(300, 1, 0.5);
+	const mid = rgbToHsl(...interpolateHsl(red, violet, 0.5));
+	close(mid[0], 330, 1e-6);
+	// 350° to 10° crosses 0°.
+	const across = rgbToHsl(...interpolateHsl(hslToRgb(350, 1, 0.5), hslToRgb(10, 1, 0.5), 0.5));
+	close(across[0], 0, 1e-6);
+	// Endpoints are exact.
+	const end = interpolateHsl(red, violet, 1);
+	for (let i = 0; i < 3; i++) close(end[i], violet[i], 1e-6);
+});
+
+test('interpolateHsl borrows the hue of a gray, black or white endpoint', () => {
+	const red = hslToRgb(0, 1, 0.5);
+	const mid = rgbToHsl(...interpolateHsl([255, 255, 255], red, 0.5));
+	close(mid[0], 0, 1e-6);
+	close(mid[2], 0.75, 1e-9);
+	const fromBlack = rgbToHsl(...interpolateHsl([0, 0, 0], hslToRgb(120, 1, 0.5), 0.5));
+	close(fromBlack[0], 120, 1e-6);
 });
