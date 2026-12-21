@@ -8,6 +8,8 @@ import {
 	cornerPosition,
 	sliceBoundary,
 	sliceColor,
+	pickerAngle,
+	pickerHue,
 } from './ideal-shapes.js';
 import { bindRadiogroup, copyText } from './ui.js';
 import { supportsWebGL } from './webgl.js';
@@ -665,7 +667,8 @@ export function initCube() {
 			for (let x = 0; x < size; x++, p++) {
 				const u = ((x + 0.5) / size * 2 - 1) * HORIZ_HALF;
 				radii[p] = Math.hypot(u, v);
-				let turn = Math.atan2(u, -v) / TAU;
+				// Counter-clockwise from the top, as the stage looks from above.
+				let turn = Math.atan2(-u, -v) / TAU;
 				if (turn < 0) turn += 1;
 				hues[p] = turn;
 			}
@@ -699,9 +702,9 @@ export function initCube() {
 		const radii = new Float32Array(HUE_STEPS);
 		const colors = new Float32Array(HUE_STEPS * 3);
 		let maxRadius = 0;
-		// Boundary lookup by hue (0.5° steps): each pixel only needs angle → s.
+		// Boundary lookup by picker angle (0.5° steps): each pixel only needs angle → s.
 		for (let i = 0; i < HUE_STEPS; i++) {
-			const boundary = sliceBoundary(shape, lv, (i / HUE_STEPS) * 360, space);
+			const boundary = sliceBoundary(shape, lv, pickerHue(shape, space, (i / HUE_STEPS) * 360), space);
 			radii[i] = boundary.radius;
 			colors[i * 3] = boundary.rgb[0];
 			colors[i * 3 + 1] = boundary.rgb[1];
@@ -793,9 +796,10 @@ export function initCube() {
 		return canvas;
 	}
 
-	function horizontalToPixel(radius, hueDeg) {
-		const rad = (hueDeg * Math.PI) / 180;
-		const u = radius * Math.sin(rad);
+	/** Pixel for a radius at a picker angle (degrees, counter-clockwise from the top). */
+	function horizontalToPixel(radius, angleDeg) {
+		const rad = (angleDeg * Math.PI) / 180;
+		const u = -radius * Math.sin(rad);
 		const v = -radius * Math.cos(rad);
 		return [
 			(u + HORIZ_HALF) / (2 * HORIZ_HALF) * pickerSize,
@@ -817,9 +821,9 @@ export function initCube() {
 		ctx.beginPath();
 		if (viewKey === 'h') {
 			for (let i = 0; i <= 180; i++) {
-				const hue = (i / 180) * 360;
-				const radius = sliceBoundary(shape, state.level, hue, space).radius;
-				const [x, y] = horizontalToPixel(radius, hue);
+				const angle = (i / 180) * 360;
+				const radius = sliceBoundary(shape, state.level, pickerHue(shape, space, angle), space).radius;
+				const [x, y] = horizontalToPixel(radius, angle);
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
 			}
@@ -847,7 +851,7 @@ export function initCube() {
 		const sat = clamp01(state.saturation);
 		const [x, y] =
 			viewKey === 'h'
-				? horizontalToPixel(sliceBoundary(shape, level, hueDeg, space).radius * sat, hueDeg)
+				? horizontalToPixel(sliceBoundary(shape, level, hueDeg, space).radius * sat, pickerAngle(shape, space, hueDeg))
 				: verticalToPixel(...verticalPoint(shape, level, sat, hueDeg, space));
 		const r = 6 * pickerScale;
 		ctx.beginPath();
@@ -960,7 +964,8 @@ export function initCube() {
 		const u = (nx * 2 - 1) * HORIZ_HALF;
 		const v = (ny * 2 - 1) * HORIZ_HALF;
 		const r = Math.hypot(u, v);
-		const hueDeg = r < 1e-6 ? state.hue * 360 : ((Math.atan2(u, -v) * 180) / Math.PI + 360) % 360;
+		const angle = (Math.atan2(-u, -v) * 180) / Math.PI;
+		const hueDeg = r < 1e-6 ? state.hue * 360 : pickerHue(targetShape(), state.space, angle);
 		const boundary = sliceBoundary(targetShape(), state.level, hueDeg, state.space).radius;
 		state.hue = hueDeg / 360;
 		state.saturation = boundary > 1e-9 ? clamp01(r / boundary) : 0;

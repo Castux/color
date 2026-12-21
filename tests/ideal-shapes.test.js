@@ -16,6 +16,11 @@ import {
 	cornerPosition,
 	gridIndex,
 	blendGrids,
+	hueToAngle,
+	geometricHueAngle,
+	hueAtGeometricAngle,
+	pickerAngle,
+	pickerHue,
 } from '../js/ideal-shapes.js';
 
 const close = (actual, expected, eps = 1e-9) => {
@@ -294,6 +299,75 @@ test('cornerPosition keeps cube corners, and places ideal corners on their rim',
 			const p = cornerPosition(shape, corner);
 			const offset = Math.hypot(p[0] - level, p[1] - level, p[2] - level);
 			assert.ok(Math.abs(offset - solidRadius(shape, level)) < 1e-9, `${shape} ${corner}`);
+		}
+	}
+});
+
+// ── Horizontal picker vs the stage seen from above ──────────────────────────
+// Looking down the gray diagonal from white, angles in the (E1, E2) basis of
+// `direction` run counter-clockwise (E1 × E2 points at white). The picker must
+// draw every color at the same polar position as its 3D point, up to a fixed
+// rotation, with angles also counter-clockwise.
+
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const E1 = direction(0);
+const E2 = direction(Math.PI / 2);
+const wrapDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+/** True top-down polar position (radius, degrees from red, counter-clockwise) of an RGB point. */
+function topView(rgb, level) {
+	const c = rgb.map((x) => x / 255 - level);
+	const x = dot3(c, E1);
+	const y = dot3(c, E2);
+	const red = (hueToAngle(0) * 180) / Math.PI;
+	return { radius: Math.hypot(x, y), angle: (Math.atan2(y, x) * 180) / Math.PI - red };
+}
+
+test('the slice basis turns counter-clockwise seen from white', () => {
+	const cross = [
+		E1[1] * E2[2] - E1[2] * E2[1],
+		E1[2] * E2[0] - E1[0] * E2[2],
+		E1[0] * E2[1] - E1[1] * E2[0],
+	];
+	closeArray(cross, [1, 1, 1].map((v) => v / Math.sqrt(3)));
+});
+
+test('geometricHueAngle is the projected angle of the pure hue and inverts cleanly', () => {
+	for (let h = 0; h < 360; h += 7.5) {
+		const pure = solidRgb('hsl', 1, 0.5, h);
+		const view = topView(pure, 0.5);
+		close(wrapDeg(geometricHueAngle(h) - view.angle), 0, 1e-9);
+		close(wrapDeg(hueAtGeometricAngle(geometricHueAngle(h)) - h), 0, 1e-9);
+	}
+	for (const h of [0, 30, 60, 90, 180, 270]) close(geometricHueAngle(h), h, 1e-9);
+	assert.ok(Math.abs(geometricHueAngle(15) - 15) > 1);
+});
+
+test('horizontal picker matches the top view in every space, raw and ideal', () => {
+	for (const mode of ['cube', 'ideal']) {
+		for (const space of ['hsi', 'hsv', 'hsl']) {
+			const shape = mode === 'cube' ? 'cube' : space;
+			for (const level of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+				for (let h = 0; h < 360; h += 5) {
+					close(wrapDeg(pickerHue(shape, space, pickerAngle(shape, space, h)) - h), 0, 1e-9);
+					for (const s of [0.4, 1]) {
+						const radius = sliceBoundary(shape, level, h, space).radius * s;
+						const angle = pickerAngle(shape, space, h);
+						let truth;
+						if (mode === 'cube') {
+							// Raw slices: the color is its own position in the cube.
+							truth = topView(sliceColor(shape, s, level, h, space), level);
+						} else {
+							// Ideal solids put hue h at direction(hueToAngle(h)).
+							const dir = direction(hueToAngle(h));
+							const pos = dir.map((d) => (level + d * solidRadius(space, level) * s) * 255);
+							truth = topView(pos, level);
+						}
+						close(radius, truth.radius, 1e-9);
+						if (truth.radius > 1e-9) close(wrapDeg(angle - truth.angle), 0, 1e-7);
+					}
+				}
+			}
 		}
 	}
 });

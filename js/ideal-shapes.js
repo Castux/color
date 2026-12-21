@@ -60,6 +60,49 @@ export function hueToAngle(hueDeg) {
 	return HUE_OFFSET + (hueDeg * Math.PI) / 180;
 }
 
+/**
+ * True angle (degrees, counter-clockwise from red when looking down the gray
+ * diagonal from white) of a hexagonal HSV/HSL hue. Every color of a hue, at any
+ * saturation and level, projects along this one direction, because it is a mix
+ * of gray and the pure hue. Primaries and secondaries sit at multiples of 60°;
+ * in between, the pure hue runs along a straight hexagon edge, so its angle is
+ * not proportional to the hue.
+ */
+export function geometricHueAngle(hueDeg) {
+	const h = ((hueDeg % 360) + 360) % 360;
+	const sector = Math.min(5, Math.floor(h / 60));
+	const t = h / 60 - sector;
+	// Along the chord between two hexagon corners 60° apart (equal radii).
+	const alpha = Math.atan2(t * Math.sin(Math.PI / 3), 1 - t + t * Math.cos(Math.PI / 3));
+	return sector * 60 + (alpha * 180) / Math.PI;
+}
+
+/** Inverse of geometricHueAngle: hexagonal hue (degrees) at a true angle. */
+export function hueAtGeometricAngle(angleDeg) {
+	const a = ((angleDeg % 360) + 360) % 360;
+	const sector = Math.min(5, Math.floor(a / 60));
+	const alpha = ((a - sector * 60) * Math.PI) / 180;
+	const t = Math.sin(alpha) / (Math.sin(alpha) + Math.sin(Math.PI / 3 - alpha));
+	return sector * 60 + t * 60;
+}
+
+/**
+ * Angle (degrees, counter-clockwise from red) at which the horizontal picker
+ * draws a hue so it matches the stage seen from above. Raw HSV/HSL cube slices
+ * need the true geometric angle; HSI hue already is that angle, and the ideal
+ * solids are built with angle proportional to hue.
+ */
+export function pickerAngle(shape, space, hueDeg) {
+	const h = ((hueDeg % 360) + 360) % 360;
+	return shape === 'cube' && space !== 'hsi' ? geometricHueAngle(h) : h;
+}
+
+/** Inverse of pickerAngle: the hue drawn at a picker angle. */
+export function pickerHue(shape, space, angleDeg) {
+	const a = ((angleDeg % 360) + 360) % 360;
+	return shape === 'cube' && space !== 'hsi' ? hueAtGeometricAngle(a) : a;
+}
+
 /** RGB (0..255) at the boundary of a shape's slice at one hue. */
 function boundarySample(shape, level, hueDeg, space) {
 	if (shape === 'cube') {
