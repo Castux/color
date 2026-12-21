@@ -903,7 +903,8 @@ export function initCube() {
 		const cssWidth = pickerHCanvas.clientWidth;
 		if (!cssWidth) return;
 		const dpr = Math.min(window.devicePixelRatio || 1, 2);
-		const size = Math.min(240, Math.max(160, Math.round(cssWidth * dpr)));
+		// Up to 720 px so the slices stay sharp when the picker is swapped to the big panel.
+		const size = Math.min(720, Math.max(160, Math.round(cssWidth * dpr)));
 		pickerScale = size / cssWidth;
 		if (size !== pickerSize) {
 			pickerSize = size;
@@ -1307,6 +1308,54 @@ export function initCube() {
 		view.elev = defaults.elev;
 		invalidate();
 	});
+
+	// ── Swap the picker and the cube between the small and the large panel ──
+	const layout = stage.closest('.cube-layout');
+	const stageCard = stage.closest('.stage-card');
+	const pickerCard = pickerHCanvas.closest('.picker-card');
+	const swapButtons = Array.from(layout.querySelectorAll('[data-swap]'));
+	const SWAP_KEY = 'color-lab:picker-large';
+
+	function applySwap(large) {
+		const [bigCol, smallCol] = [stageCard.parentElement, pickerCard.parentElement];
+		const swapped = layout.classList.contains('is-swapped');
+		if (large !== swapped) {
+			// Trade places: each card goes where the other was.
+			bigCol.appendChild(pickerCard);
+			smallCol.appendChild(stageCard);
+			layout.classList.toggle('is-swapped', large);
+		}
+		const label = large ? 'Make the cube large and the picker small' : 'Make the picker large and the cube small';
+		swapButtons.forEach((button) => {
+			button.setAttribute('aria-label', label);
+			button.setAttribute('aria-pressed', String(large));
+		});
+	}
+
+	function toggleSwap(event) {
+		const large = !layout.classList.contains('is-swapped');
+		const button = event.currentTarget;
+		const hadFocus = document.activeElement === button;
+		const run = () => {
+			applySwap(large);
+			// Moving a panel drops focus; put it back on the button that was used.
+			if (hadFocus) button.focus({ preventScroll: true });
+		};
+		try {
+			localStorage.setItem(SWAP_KEY, large ? '1' : '0');
+		} catch {
+			// Storage can be unavailable (private mode); the swap still works.
+		}
+		if (document.startViewTransition && !reducedMotion.matches) document.startViewTransition(run);
+		else run();
+	}
+
+	swapButtons.forEach((button) => button.addEventListener('click', toggleSwap));
+	try {
+		if (localStorage.getItem(SWAP_KEY) === '1') applySwap(true);
+	} catch {
+		// Ignore unavailable storage.
+	}
 
 	new ResizeObserver(resizeMain).observe(stage);
 	new ResizeObserver(resizePickers).observe(pickerHCanvas);
