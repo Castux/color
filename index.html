@@ -148,7 +148,7 @@
 								</div>
 							</div>
 						</div>
-						<div class="picker-readout" aria-live="polite" aria-atomic="true">
+						<div class="picker-readout" id="picker-readout" role="button" tabindex="0" title="Click to copy the hex color" aria-label="Copy picked color">
 							<span class="picker-readout__swatch" id="picker-swatch" aria-hidden="true"></span>
 							<div class="picker-readout__body">
 								<div class="picker-readout__line">
@@ -194,6 +194,7 @@
 				<p class="eyebrow" id="image-title"><span>02</span> Image palette analyser</p>
 			</header>
 
+			<div class="image-grid">
 			<div class="analyzer-layout">
 				<div class="panel preview-card">
 					<div class="panel__head">
@@ -231,20 +232,23 @@
 					<div class="field">
 						<span class="field__label">Keep channels</span>
 						<div class="toggles">
-							<label class="toggle">
+							<label class="toggle toggle--hue" id="replace-hue-field">
 								<input type="checkbox" id="ch-hue" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Hue</strong><small>Keep the color identity</small></span>
+								<span class="toggle__text">
+									<span class="toggle__title"><strong>Hue</strong><output id="replace-hue-value" for="replace-hue">0°</output></span>
+									<input type="range" id="replace-hue" class="range range--hue toggle__replace" min="0" max="360" step="1" value="0" aria-label="Replacement hue">
+								</span>
 							</label>
 							<label class="toggle">
 								<input type="checkbox" id="ch-saturation" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Saturation</strong><small>Keep the colorfulness</small></span>
+								<span class="toggle__text"><strong>Saturation</strong></span>
 							</label>
 							<label class="toggle">
 								<input type="checkbox" id="ch-lightness" checked>
 								<span class="toggle__ui" aria-hidden="true"></span>
-								<span class="toggle__text"><strong>Lightness</strong><small>Keep the brightness</small></span>
+								<span class="toggle__text"><strong>Lightness</strong></span>
 							</label>
 						</div>
 					</div>
@@ -252,6 +256,19 @@
 					<div class="field">
 						<span class="field__label">Or try a sample</span>
 						<div class="samples" id="samples"></div>
+					</div>
+
+					<div class="field">
+						<div class="field__head">
+							<span class="field__label">Palette from the image</span>
+							<button type="button" class="ghost-btn ghost-btn--sm" id="palette-copy">
+								<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></svg>
+								Copy all
+							</button>
+						</div>
+						<div class="palette-bar" id="palette-dominant" role="group" aria-label="Dominant colors"></div>
+						<div class="palette-chips" id="palette-accents" role="group" aria-label="Accent colors"></div>
+						<span class="hint hint--left" id="palette-hint">Dominant colors, then accents · click to copy</span>
 					</div>
 
 					<div class="stat-grid stat-grid--2">
@@ -281,6 +298,7 @@
 					<p class="plot-note" id="hcl-note" hidden></p>
 					<div class="plot3d" id="image-hcl"></div>
 				</div>
+			</div>
 			</div>
 		</section>
 

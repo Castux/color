@@ -1,8 +1,10 @@
 import { HclPlot } from './hcl-plot.js';
 import { HcPlot } from './hc-plot.js';
-import { processPixels, analyzePixels } from './image-processing.js';
-import { SAMPLES, SAMPLE_W, SAMPLE_H } from './samples.js';
-import { showToast } from './ui.js';
+import { processPixels, analyzePixels, dominantHue } from './image-processing.js';
+import { SAMPLES, SAMPLE_W, SAMPLE_H, renderSample } from './samples.js';
+import { extractPalette } from './palette.js';
+import { rgbToHex } from './color.js';
+import { showToast, copyText } from './ui.js';
 
 /** Longest side, in pixels, that an uploaded image is resized to. */
 const MAX_DIM = 640;
@@ -29,6 +31,16 @@ export function initAnalyzer() {
 	const statHc = document.getElementById('stat-hc');
 	const hcNote = document.getElementById('hc-note');
 	const hclNote = document.getElementById('hcl-note');
+	const paletteDominant = document.getElementById('palette-dominant');
+	const paletteAccents = document.getElementById('palette-accents');
+	const paletteCopy = document.getElementById('palette-copy');
+	const hueField = document.getElementById('replace-hue-field');
+	const hueSlider = document.getElementById('replace-hue');
+	const hueOutput = document.getElementById('replace-hue-value');
+	hueSlider.style.setProperty(
+		'--track',
+		`linear-gradient(90deg, ${Array.from({ length: 13 }, (_, i) => `hsl(${i * 30} 100% 55%)`).join(', ')})`
+	);
 
 	const plot = new HclPlot(document.getElementById('image-hcl'), {
 		label: 'HCL scatter plot of the unique colors in the analysed image',
@@ -45,6 +57,7 @@ export function initAnalyzer() {
 		processed: null,
 		compare: 'processed',
 		activeSample: 'sunset',
+		replaceHue: 0,
 	};
 
 	// ── Sample images ────────────────────────────────────────────────────────
@@ -57,6 +70,10 @@ export function initAnalyzer() {
 		return canvas.toDataURL('image/jpeg', 0.82);
 	}
 
+	function sampleThumb(sample) {
+		return sample.src || buildSampleThumb(sample);
+	}
+
 	SAMPLES.forEach((sample) => {
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -66,7 +83,7 @@ export function initAnalyzer() {
 
 		const img = document.createElement('img');
 		img.alt = '';
-		img.src = buildSampleThumb(sample);
+		img.src = sampleThumb(sample);
 		const label = document.createElement('span');
 		label.textContent = sample.name;
 
@@ -118,6 +135,9 @@ export function initAnalyzer() {
 		const width = canvas.width;
 		const height = canvas.height;
 		state.original = original;
+		// A new image starts with its own dominant hue as the replacement.
+		state.replaceHue = dominantHue(original.data);
+		syncHueSlider();
 		imageCanvas.width = width;
 		imageCanvas.height = height;
 		imageName.textContent = name;
@@ -127,11 +147,36 @@ export function initAnalyzer() {
 		return true;
 	}
 
+	function paletteSwatch(entry, className) {
+		const hex = rgbToHex(entry.rgb);
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = className;
+		button.style.background = hex;
+		button.title = `${hex.toUpperCase()} · ${(entry.share * 100).toFixed(entry.share < 0.1 ? 1 : 0)}%`;
+		button.setAttribute('aria-label', `Copy ${hex.toUpperCase()}`);
+		button.addEventListener('click', () => copyText(hex, `Copied ${hex}`));
+		return button;
+	}
+
+	let paletteHexes = [];
+
+	function renderPalette(palette) {
+		paletteHexes = [...palette.dominant, ...palette.accents].map((entry) => rgbToHex(entry.rgb));
+		paletteCopy.disabled = !paletteHexes.length;
+		paletteDominant.replaceChildren(
+...palette.dominant.map((entry) => paletteSwatch(entry, 'palette-bar__swatch'))
+		);
+		paletteAccents.replaceChildren(...palette.accents.map((entry) => paletteSwatch(entry, 'palette-chips__swatch')));
+		paletteAccents.hidden = !palette.accents.length;
+	}
+
 	function render() {
 		if (!state.original) return;
 		const original = state.original;
 		const processed = processPixels(original.data, original.width, original.height, {
 			hue: chHue.checked,
+			replaceHue: state.replaceHue,
 			saturation: chSaturation.checked,
 			lightness: chLightness.checked,
 		});
@@ -141,6 +186,8 @@ export function initAnalyzer() {
 		const analysis = analyzePixels(processed.data);
 		statUnique.textContent = formatCount(analysis.uniqueCount);
 		statHc.textContent = formatCount(analysis.hcTotal);
+
+		renderPalette(extractPalette(processed.data));
 
 		const plotted = plot.setPoints(analysis.pixels);
 		hcPlot.setPoints(analysis.hcPoints);
@@ -162,13 +209,14 @@ export function initAnalyzer() {
 
 	// ── Loading images ───────────────────────────────────────────────────────
 
-	function loadSample(id) {
+	async function loadSample(id) {
 		const sample = SAMPLES.find((item) => item.id === id) || SAMPLES[0];
-		const canvas = document.createElement('canvas');
-		canvas.width = SAMPLE_W;
-		canvas.height = SAMPLE_H;
-		sample.draw(canvas.getContext('2d'), SAMPLE_W, SAMPLE_H);
-		if (!setSource(canvas, `Sample · ${sample.name}`)) return;
+		const canvas = await renderSample(sample);
+		if (!canvas) {
+			showToast('Could not load that sample');
+			return;
+		}
+		if (!setSource(canvas, `Sample · ${sample.name}`, sample.credit || sample.name)) return;
 		state.activeSample = sample.id;
 		syncSampleButtons();
 	}
@@ -254,7 +302,27 @@ export function initAnalyzer() {
 		button.addEventListener('click', () => setCompare(button.dataset.compare));
 	});
 
-	[chHue, chSaturation, chLightness].forEach((input) => input.addEventListener('change', render));
+	paletteCopy.addEventListener('click', () => {
+		if (paletteHexes.length) copyText(paletteHexes.join(' '), `Copied ${paletteHexes.length} colors`);
+	});
+
+	function syncHueSlider() {
+		hueSlider.value = String(Math.round(state.replaceHue));
+		hueOutput.textContent = `${Math.round(state.replaceHue)}°`;
+		hueField.classList.toggle('is-replacing', !chHue.checked);
+	}
+
+	hueSlider.addEventListener('input', () => {
+		state.replaceHue = Number(hueSlider.value);
+		hueOutput.textContent = `${Math.round(state.replaceHue)}°`;
+		render();
+	});
+
+	chHue.addEventListener('change', () => {
+		syncHueSlider();
+		render();
+	});
+	[chSaturation, chLightness].forEach((input) => input.addEventListener('change', render));
 
 	// ── Boot ─────────────────────────────────────────────────────────────────
 

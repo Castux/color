@@ -5,10 +5,11 @@ import {
 	blendGrids,
 	gridIndex,
 	shapePolar,
+	cornerPosition,
 	sliceBoundary,
 	sliceColor,
 } from './ideal-shapes.js';
-import { bindRadiogroup } from './ui.js';
+import { bindRadiogroup, copyText } from './ui.js';
 import { supportsWebGL } from './webgl.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -29,6 +30,45 @@ const HORIZ_HALF = 0.92;
 const VERT_X_MIN = -0.15;
 const VERT_Y_MAX = 1.06;
 const VERT_SPAN = 1.12;
+// A raw cube hue slice is the same triangle (black, white, pure hue) in every
+// space; only the ideal shapes are deformed. The picker draws it with its true
+// proportions: the black-white diagonal (length sqrt(3)) fills the unit level
+// axis and distances from the axis are divided by sqrt(3) to match.
+const CUBE_VERT_SCALE = 1 / Math.sqrt(3);
+
+function verticalRadius(shape, level, hueDeg, space) {
+	if (shape === 'cube') return sliceBoundary('cube', level, hueDeg, 'hsi').radius * CUBE_VERT_SCALE;
+	return sliceBoundary(shape, level, hueDeg, space).radius;
+}
+
+// Picker point [radius, height] of a (level, saturation) pair in the vertical
+// view. In a raw cube the height is the position along the gray diagonal.
+function verticalPoint(shape, level, sat, hueDeg, space) {
+	if (shape !== 'cube') return [sliceBoundary(shape, level, hueDeg, space).radius * sat, level];
+	const rgb = sliceColor('cube', sat, level, hueDeg, space).map((c) => c / 255);
+	const mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+	const dist = Math.hypot(rgb[0] - mean, rgb[1] - mean, rgb[2] - mean);
+	return [dist * CUBE_VERT_SCALE, mean];
+}
+
+// Inverse of verticalPoint: the space's own level and saturation of the raw
+// cube color under a picker point (height m, horizontal distance x).
+function verticalPick(shape, m, x, hueDeg, space) {
+	if (shape !== 'cube') {
+		const boundary = sliceBoundary(shape, m, hueDeg, space).radius;
+		return { level: m, saturation: boundary > 1e-9 ? clamp01(Math.max(0, x) / boundary) : 0 };
+	}
+	const boundary = sliceBoundary('cube', m, hueDeg, 'hsi').radius * CUBE_VERT_SCALE;
+	const t = boundary > 1e-9 ? clamp01(Math.max(0, x) / boundary) : 0;
+	if (space === 'hsi') return { level: m, saturation: t };
+	const rgb = sliceColor('cube', t, m, hueDeg, 'hsi').map((c) => c / 255);
+	const max = Math.max(...rgb);
+	const min = Math.min(...rgb);
+	if (space === 'hsv') return { level: max, saturation: max > 1e-9 ? (max - min) / max : 0 };
+	const l = (max + min) / 2;
+	const chroma = 1 - Math.abs(2 * l - 1);
+	return { level: l, saturation: chroma > 1e-9 ? clamp01((max - min) / chroma) : 0 };
+}
 const HUE_STEPS = 720;
 const MAX_LAYER_CACHE = 6;
 
@@ -223,6 +263,30 @@ function createRingMesh(around) {
 	return ring;
 }
 
+// Corner dot: an ink ring around a white disc, tinted by the vertex color, so
+// the white corner still reads on a white stage.
+function makeCornerTexture() {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 64;
+	const ctx = canvas.getContext('2d');
+	ctx.fillStyle = '#2b2140';
+	ctx.beginPath();
+	ctx.arc(32, 32, 29, 0, TAU);
+	ctx.fill();
+	ctx.fillStyle = '#ffffff';
+	ctx.beginPath();
+	ctx.arc(32, 32, 22, 0, TAU);
+	ctx.fill();
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}
+
+/**
+ * The cube's wireframe: a soft ink underlay (so near-white edges stay visible
+ * on the white stage) and the colored edges. Each child keeps its full opacity
+ * in userData so the morph can fade the group.
+ */
 function makeCubeLines() {
 	const box = new THREE.BoxGeometry(1, 1, 1);
 	const edges = new THREE.EdgesGeometry(box);
@@ -237,13 +301,62 @@ function makeCubeLines() {
 	}
 	edges.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-	const material = new THREE.LineBasicMaterial({
-		vertexColors: true,
-		transparent: true,
-		opacity: CUBE_LINE_OPACITY,
-		depthWrite: false,
-	});
-	return new THREE.LineSegments(edges, material);
+	const group = new THREE.Group();
+	const add = (object, baseOpacity) => {
+		object.userData.baseOpacity = baseOpacity;
+		object.material.opacity = baseOpacity;
+		group.add(object);
+	};
+
+	add(
+		new THREE.LineSegments(
+			edges,
+			new THREE.LineBasicMaterial({ color: 0x2b2140, transparent: true, depthWrite: false })
+		),
+		0.3
+	);
+	add(
+		new THREE.LineSegments(
+			edges,
+			new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })
+		),
+		CUBE_LINE_OPACITY
+	);
+
+	return group;
+}
+
+/** The 8 cube corners, in the order used for their dots. */
+const CORNERS = [];
+for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) CORNERS.push([x, y, z]);
+
+/** A dot at each cube corner; the morph repositions them (see writeCorners). */
+function makeCornerDots() {
+	const colors = [];
+	for (const [x, y, z] of CORNERS) colors.push(srgbToLinear(x), srgbToLinear(y), srgbToLinear(z));
+	const geometry = new THREE.BufferGeometry();
+	const position = new THREE.BufferAttribute(new Float32Array(CORNERS.length * 3), 3);
+	position.setUsage(THREE.DynamicDrawUsage);
+	geometry.setAttribute('position', position);
+	geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+	const dots = new THREE.Points(
+		geometry,
+		new THREE.PointsMaterial({
+			size: 13,
+			sizeAttenuation: false,
+			map: makeCornerTexture(),
+			vertexColors: true,
+			transparent: true,
+			// Always on top: the dots sit on the solid's surface, where the depth
+			// test would clip them in half or hide the far ones.
+			depthTest: false,
+			depthWrite: false,
+			alphaTest: 0.05,
+		})
+	);
+	dots.frustumCulled = false;
+	dots.renderOrder = 3;
+	return dots;
 }
 
 function hueSrgb(hue) {
@@ -274,6 +387,8 @@ function createScene(canvas) {
 
 	const lines = makeCubeLines();
 	world.add(lines);
+	const corners = makeCornerDots();
+	world.add(corners);
 
 	const sliceMesh = createFanMesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }));
 	world.add(sliceMesh);
@@ -293,7 +408,7 @@ function createScene(canvas) {
 	// Stand the cube on its gray diagonal so lightness runs vertically.
 	world.quaternion.setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
 
-	return { renderer, scene, camera, world, sliceMesh, hueMesh, lines };
+	return { renderer, scene, camera, world, sliceMesh, hueMesh, lines, corners };
 }
 
 export function initCube() {
@@ -336,16 +451,15 @@ export function initCube() {
 
 	const grids = new Map();
 	function getGrid(shape) {
-		if (!grids.has(shape)) {
-			grids.set(shape, buildShapeGrid(shape, { around: SHAPE_AROUND, segments: SHAPE_SEGMENTS }));
+		// The raw cube's rows follow HSV value when the space is HSV, so its
+		// morph to the cone lifts the white faces flat instead of sliding rows.
+		const cubeSpace = shape === 'cube' && state.space === 'hsv' ? 'hsv' : null;
+		const key = cubeSpace ? 'cube-hsv' : shape;
+		if (!grids.has(key)) {
+			grids.set(key, buildShapeGrid(shape, { around: SHAPE_AROUND, segments: SHAPE_SEGMENTS, cubeSpace }));
 		}
-		return grids.get(shape);
+		return grids.get(key);
 	}
-
-	const shapeMesh = createShapeMesh(getGrid('cube'));
-	main.world.add(shapeMesh);
-	const ringMesh = createRingMesh(RING_AROUND);
-	main.world.add(ringMesh);
 
 	const state = {
 		space: 'hsi',
@@ -355,6 +469,11 @@ export function initCube() {
 		autoRotate: !reducedMotion.matches,
 		mode: 'cube',
 	};
+
+	const shapeMesh = createShapeMesh(getGrid('cube'));
+	main.world.add(shapeMesh);
+	const ringMesh = createRingMesh(RING_AROUND);
+	main.world.add(ringMesh);
 
 	// The 3D stage is always a blend of shape morph.a and morph.b at morph.t.
 	// Settled states keep a === b and t === 1; a cube↔ideal toggle or a space
@@ -369,7 +488,7 @@ export function initCube() {
 		animating: false,
 	};
 
-	const view = { theta: 0.72, elev: 0.36, distance: 2.95 };
+	const view = { theta: 0.72, elev: 0.36, distance: 3.45 };
 	const defaults = { theta: 0.72, elev: 0.36 };
 
 	let mainActive = false;
@@ -405,6 +524,19 @@ export function initCube() {
 		color.needsUpdate = true;
 	}
 
+	// Corner dots follow the same morph as the surface: each rides from its
+	// place on shape a to its place on shape b.
+	function writeCorners() {
+		const position = main.corners.geometry.getAttribute('position');
+		const t = morph.t;
+		CORNERS.forEach((corner, i) => {
+			const a = cornerPosition(morph.a, corner);
+			const b = cornerPosition(morph.b, corner);
+			for (let k = 0; k < 3; k++) position.array[i * 3 + k] = a[k] * (1 - t) + b[k] * t - 0.5;
+		});
+		position.needsUpdate = true;
+	}
+
 	function writeRing() {
 		const position = ringMesh.geometry.getAttribute('position');
 		const level = state.level;
@@ -430,8 +562,9 @@ export function initCube() {
 		const hasCube = cw > 0.004;
 		const hasSolid = cw < 0.996;
 
+		writeCorners();
 		main.lines.visible = hasCube;
-		main.lines.material.opacity = CUBE_LINE_OPACITY * cw;
+		for (const line of main.lines.children) line.material.opacity = line.userData.baseOpacity * cw;
 
 		main.sliceMesh.visible = hasCube;
 		main.sliceMesh.material.opacity = cw;
@@ -621,8 +754,8 @@ export function initCube() {
 			const alphaY = clamp01(edgeY + 0.5);
 			if (alphaY <= 0) continue;
 			const lv = clamp01(level);
-			const boundary = sliceBoundary(shape, lv, hueDeg, space);
-			const rad = boundary.radius;
+			const boundary = sliceBoundary(shape, lv, hueDeg, shape === 'cube' ? 'hsi' : space);
+			const rad = verticalRadius(shape, lv, hueDeg, space);
 			if (rad <= 1e-9) continue;
 			const gray = lv * 255;
 			const br = boundary.rgb;
@@ -694,7 +827,7 @@ export function initCube() {
 		} else {
 			for (let i = 0; i <= 64; i++) {
 				const level = i / 64;
-				const radius = sliceBoundary(shape, level, hueDeg, space).radius;
+				const radius = verticalRadius(shape, level, hueDeg, space);
 				const [x, y] = verticalToPixel(radius, level);
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
@@ -712,11 +845,10 @@ export function initCube() {
 		const hueDeg = state.hue * 360;
 		const level = clamp01(state.level);
 		const sat = clamp01(state.saturation);
-		const radius = sliceBoundary(shape, level, hueDeg, space).radius * sat;
 		const [x, y] =
 			viewKey === 'h'
-				? horizontalToPixel(radius, hueDeg)
-				: verticalToPixel(radius, level);
+				? horizontalToPixel(sliceBoundary(shape, level, hueDeg, space).radius * sat, hueDeg)
+				: verticalToPixel(...verticalPoint(shape, level, sat, hueDeg, space));
 		const r = 6 * pickerScale;
 		ctx.beginPath();
 		ctx.arc(x, y, r, 0, TAU);
@@ -742,7 +874,7 @@ export function initCube() {
 					? getLayerCanvas('h', `h|${shape}|${shape === 'cube' ? space : ''}|${state.level.toFixed(5)}`, () =>
 							renderHorizontalLayer(shape, space, state.level)
 						)
-					: getLayerCanvas('v', `v|${shape}|${shape === 'cube' ? space : ''}|${hueDeg.toFixed(2)}`, () =>
+					: getLayerCanvas('v', `v|${shape}|${shape === 'cube' ? 'hsi' : ''}|${hueDeg.toFixed(2)}`, () =>
 							renderVerticalLayer(shape, space, hueDeg)
 						);
 			ctx.globalAlpha = layer.alpha;
@@ -787,6 +919,19 @@ export function initCube() {
 		return sliceColor(targetShape(), state.saturation, state.level, state.hue * 360, state.space);
 	}
 
+	const pickerReadout = document.getElementById('picker-readout');
+	const copyPicked = () => {
+		const hex = pickerHex.textContent;
+		copyText(hex, `Copied ${hex}`);
+	};
+	pickerReadout.addEventListener('click', copyPicked);
+	pickerReadout.addEventListener('keydown', (event) => {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			copyPicked();
+		}
+	});
+
 	function updatePickerReadout() {
 		const space = SPACES[state.space];
 		const rgb = pickedColor();
@@ -829,10 +974,10 @@ export function initCube() {
 		const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
 		const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
 		const worldX = VERT_X_MIN + nx * VERT_SPAN;
-		const level = clamp01(VERT_Y_MAX - ny * VERT_SPAN);
-		const boundary = sliceBoundary(targetShape(), level, state.hue * 360, state.space).radius;
-		state.level = level;
-		state.saturation = boundary > 1e-9 ? clamp01(Math.max(0, worldX) / boundary) : 0;
+		const height = clamp01(VERT_Y_MAX - ny * VERT_SPAN);
+		const picked = verticalPick(targetShape(), height, worldX, state.hue * 360, state.space);
+		state.level = picked.level;
+		state.saturation = picked.saturation;
 		syncLevelSlider();
 		applySlice();
 		updateUI();
@@ -909,7 +1054,7 @@ export function initCube() {
 
 	function updateMainCamera() {
 		const aspect = main.camera.aspect || 1;
-		const fit = Math.max(1, 0.86 / aspect);
+		const fit = Math.max(1, 1.0 / aspect);
 		const d = view.distance * fit;
 		const cosElev = Math.cos(view.elev);
 		main.camera.position.set(

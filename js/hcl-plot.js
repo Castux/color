@@ -280,6 +280,15 @@ export class HclPlot {
 		const geometry = new THREE.BufferGeometry();
 		geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 		geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+		// Soft translucent sprites can't use the depth buffer, so the points are
+		// drawn far to near through a re-sorted index buffer (see _sortPoints).
+		this._positions = positions;
+		this._order = new Uint32Array(count);
+		this._depthKeys = new Uint16Array(count);
+		for (let i = 0; i < count; i++) this._order[i] = i;
+		const order = new THREE.BufferAttribute(this._order, 1);
+		order.setUsage(THREE.DynamicDrawUsage);
+		geometry.setIndex(order);
 
 		const material = new THREE.PointsMaterial({
 			size,
@@ -334,6 +343,46 @@ export class HclPlot {
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();
 		this._updateCamera();
+		this._draw();
+	}
+
+	// ── Drawing ──────────────────────────────────────────────────────────────
+
+	/** Re-sort the points far → near for the current view (counting sort on quantised depth). */
+	_sortPoints() {
+		if (!this.points || !this._order) return;
+		const positions = this._positions;
+		const count = this._order.length;
+		const BUCKETS = 2048;
+		const RANGE = 1.6; // plot coordinates stay within ±1.6 of the target
+		const pos = this.camera.position;
+		let fx = this.target.x - pos.x;
+		let fy = this.target.y - pos.y;
+		let fz = this.target.z - pos.z;
+		const len = Math.hypot(fx, fy, fz) || 1;
+		fx /= len;
+		fy /= len;
+		fz /= len;
+		const tx = this.target.x, ty = this.target.y, tz = this.target.z;
+		const scale = (BUCKETS - 1) / (2 * RANGE);
+		const keys = this._depthKeys;
+		const counts = new Uint32Array(BUCKETS + 1);
+		for (let i = 0; i < count; i++) {
+			const j = i * 3;
+			const d = (positions[j] - tx) * fx + (positions[j + 1] - ty) * fy + (positions[j + 2] - tz) * fz;
+			// Far points (large d) get the smallest key so they are drawn first.
+			const key = BUCKETS - 1 - Math.max(0, Math.min(BUCKETS - 1, Math.round((d + RANGE) * scale)));
+			keys[i] = key;
+			counts[key + 1]++;
+		}
+		for (let b = 0; b < BUCKETS; b++) counts[b + 1] += counts[b];
+		const order = this._order;
+		for (let i = 0; i < count; i++) order[counts[keys[i]]++] = i;
+		this.points.geometry.index.needsUpdate = true;
+	}
+
+	_draw() {
+		this._sortPoints();
 		this.renderer.render(this.scene, this.camera);
 	}
 
@@ -360,7 +409,7 @@ export class HclPlot {
 			if (this.dirty) {
 				this.dirty = false;
 				this._updateCamera();
-				this.renderer.render(this.scene, this.camera);
+				this._draw();
 			}
 			if (rotating) this._schedule();
 		};
@@ -374,7 +423,7 @@ export class HclPlot {
 			this._schedule();
 		} else {
 			this._updateCamera();
-			this.renderer.render(this.scene, this.camera);
+			this._draw();
 		}
 	}
 

@@ -1965,16 +1965,9 @@ select {
 		gap: 18px 20px;
 	}
 
-	.analyzer-controls .field:nth-child(1) {
+	/* Full width: the Hue row needs room for its replacement-hue slider. */
+	.analyzer-controls .field {
 		grid-column: 1 / -1;
-	}
-
-	.analyzer-controls .field:nth-child(2) {
-		grid-column: 1;
-	}
-
-	.analyzer-controls .field:nth-child(3) {
-		grid-column: 2;
 	}
 
 	.analyzer-controls .stat-grid {
@@ -2004,6 +1997,7 @@ select {
 		grid-column: auto;
 		display: flex;
 		flex-direction: column;
+		align-items: stretch;
 		gap: 20px;
 	}
 
@@ -2059,6 +2053,7 @@ select {
 @media (max-width: 640px) {
 	.analyzer-controls {
 		display: flex;
+		align-items: stretch;
 	}
 
 	.strip-hex {
@@ -2163,4 +2158,225 @@ select {
 	.view.is-active {
 		animation: none;
 	}
+}
+
+/* ── Image view: hue replacement ───────────────────────────────────────────
+   When Hue is switched off, a replacement-hue slider and its value appear on
+   the same row. */
+
+.toggle--hue .toggle__text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 12px;
+}
+
+.toggle__title {
+	display: contents;
+}
+
+.toggle__title output {
+	display: none;
+	order: 3;
+	min-width: 3.2ch;
+	text-align: right;
+	font-family: var(--mono);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.toggle--hue input.toggle__replace {
+	display: none;
+	position: static;
+	flex: 1;
+	min-width: 0;
+	width: auto;
+	height: 26px;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.toggle--hue.is-replacing .toggle__title output,
+.toggle--hue.is-replacing input.toggle__replace {
+	display: block;
+}
+
+/* ── Image view: a single-screen page on desktop ───────────────────────────
+   Controls on the left, preview on top and the two plots below, all sized to
+   the viewport so nothing needs scrolling. Narrower screens keep the stacked
+   layout above. */
+
+@media (min-width: 901px) {
+	.image-grid {
+		display: grid;
+		grid-template-columns: 330px minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 20px;
+		/* viewport minus top bar, page padding and the view heading */
+		height: calc(100dvh - 230px);
+		min-height: 700px;
+	}
+
+	.image-grid .analyzer-layout,
+	.image-grid .plot-grid {
+		display: contents;
+	}
+
+	.image-grid .analyzer-controls {
+		grid-column: 1;
+		grid-row: 1 / 3;
+		overflow: auto;
+	}
+
+	.image-grid .preview-card {
+		grid-column: 2 / 4;
+		grid-row: 1;
+		min-height: 0;
+	}
+
+	.image-grid .plot-card {
+		height: auto;
+		min-height: 0;
+		grid-row: 2;
+	}
+
+	.image-grid .plot-card:nth-child(1) {
+		grid-column: 2;
+	}
+
+	.image-grid .plot-card:nth-child(2) {
+		grid-column: 3;
+	}
+
+	.image-grid .dropzone {
+		min-height: 0;
+	}
+
+	/* Samples become a roomy vertical list in the tall controls column. */
+	.image-grid .samples {
+		grid-template-columns: 1fr;
+		gap: 10px;
+	}
+
+	.image-grid .sample {
+		flex-direction: row;
+		gap: 12px;
+		padding: 6px 12px 6px 6px;
+		font-size: 13px;
+	}
+
+	.image-grid .sample img {
+		width: 96px;
+		height: 62px;
+		flex: none;
+	}
+
+	.image-grid .dropzone canvas {
+		max-height: 100%;
+	}
+}
+
+/* ── Image view: extracted palette ─────────────────────────────────────── */
+
+.field__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.field__head .field__label {
+	margin-bottom: 0;
+}
+
+.palette-bar {
+	display: flex;
+	height: 46px;
+	border: var(--bw) solid var(--ink);
+	border-radius: 12px;
+	overflow: hidden;
+	box-shadow: var(--shadow-sm);
+}
+
+.palette-bar__swatch {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	cursor: pointer;
+	transition: transform 0.2s var(--ease);
+}
+
+.palette-bar__swatch:hover,
+.palette-bar__swatch:focus-visible {
+	position: relative;
+	z-index: 1;
+	outline: none;
+	box-shadow: inset 0 0 0 3px var(--ink);
+}
+
+.palette-chips {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.palette-chips__swatch {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 34px;
+	padding: 0;
+	border: 2.5px solid var(--ink);
+	border-radius: 10px;
+	box-shadow: var(--shadow-sm);
+	cursor: pointer;
+	transition: transform 0.2s var(--ease);
+}
+
+.palette-chips__swatch:hover,
+.palette-chips__swatch:focus-visible {
+	transform: translateY(-2px) rotate(-3deg);
+}
+
+.ghost-btn--sm {
+	padding: 3px 10px;
+	font-size: 12px;
+}
+
+.ghost-btn--sm svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ghost-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* ── Cube: click the picked color readout to copy it ───────────────────── */
+
+.picker-readout {
+	cursor: pointer;
+	transition: background 0.15s, transform 0.2s var(--ease);
+}
+
+.picker-readout:hover {
+	background: var(--yellow);
+}
+
+.picker-readout:active {
+	transform: translate(1px, 1px);
+}
+
+.picker-readout:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
 }

@@ -1,6 +1,5 @@
-// Procedural sample artwork for the image analyser.
-// Each sample draws into a 2D canvas context using `w` and `h`; `drawNeon`
-// normalises its hand-placed shapes to a 640 × 420 design space.
+// Sample images for the image analyser: one drawn procedurally onto a canvas
+// (Sunset), the others bundled photos and paintings from assets/.
 
 export const SAMPLE_W = 640;
 export const SAMPLE_H = 420;
@@ -132,199 +131,41 @@ export function drawSunset(ctx, w, h) {
 	}
 }
 
-export function drawSpectrum(ctx, w, h) {
-	// Rainbow base
-	const base = ctx.createLinearGradient(0, 0, w, h * 0.5);
-	for (let i = 0; i <= 18; i++) base.addColorStop(i / 18, `hsl(${(i * 30) % 360} 92% 56%)`);
-	ctx.fillStyle = base;
-	ctx.fillRect(0, 0, w, h);
-
-	// Lightness wash: white at the top, black at the bottom
-	const wash = ctx.createLinearGradient(0, 0, 0, h);
-	wash.addColorStop(0, 'rgba(255,255,255,0.94)');
-	wash.addColorStop(0.18, 'rgba(255,255,255,0.38)');
-	wash.addColorStop(0.42, 'rgba(255,255,255,0)');
-	wash.addColorStop(0.58, 'rgba(0,0,0,0)');
-	wash.addColorStop(0.8, 'rgba(0,0,0,0.46)');
-	wash.addColorStop(1, 'rgba(0,0,0,0.9)');
-	ctx.fillStyle = wash;
-	ctx.fillRect(0, 0, w, h);
-
-	// Soft-light diagonal bands to mix complementary hues in
-	ctx.save();
-	ctx.globalCompositeOperation = 'soft-light';
-	for (let i = 0; i < 7; i++) {
-		const x = (i / 7) * w + 40;
-		ctx.fillStyle = `hsl(${(i * 52 + 180) % 360} 100% 60%)`;
-		ctx.globalAlpha = 0.6;
-		ctx.beginPath();
-		ctx.moveTo(x, 0);
-		ctx.lineTo(x + 74, 0);
-		ctx.lineTo(x - 110, h);
-		ctx.lineTo(x - 184, h);
-		ctx.closePath();
-		ctx.fill();
-	}
-	ctx.restore();
-
-	// Overlapping discs
-	ctx.save();
-	ctx.globalCompositeOperation = 'overlay';
-	ctx.fillStyle = 'rgba(255,255,255,0.5)';
-	ctx.beginPath();
-	ctx.arc(w * 0.22, h * 0.38, 92, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.beginPath();
-	ctx.arc(w * 0.43, h * 0.68, 104, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.restore();
-
-	ctx.save();
-	ctx.globalCompositeOperation = 'multiply';
-	ctx.fillStyle = 'rgba(22, 12, 70, 0.62)';
-	ctx.beginPath();
-	ctx.arc(w * 0.68, h * 0.42, 112, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.restore();
-
-	ctx.save();
-	ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-	ctx.lineWidth = 10;
-	ctx.beginPath();
-	ctx.arc(w * 0.78, h * 0.32, 56, 0.4, Math.PI * 1.75);
-	ctx.stroke();
-	ctx.restore();
-
-	ctx.save();
-	ctx.globalCompositeOperation = 'screen';
-	const cyan = ctx.createRadialGradient(w * 0.84, h * 0.78, 4, w * 0.84, h * 0.78, 80);
-	cyan.addColorStop(0, 'rgba(0, 240, 255, 0.9)');
-	cyan.addColorStop(1, 'rgba(0, 240, 255, 0)');
-	ctx.fillStyle = cyan;
-	ctx.fillRect(w * 0.7, h * 0.6, w * 0.3, h * 0.4);
-	ctx.restore();
-
-	// A little grid of pure hue chips
-	const chips = ['#ff2d55', '#ff9500', '#ffe600', '#34c759', '#00e5ff', '#2f6bff', '#9b4dff', '#ff4fd8'];
-	chips.forEach((color, i) => {
-		ctx.fillStyle = color;
-		roundRectPath(ctx, w * 0.06 + i * 26, h * 0.83, 20, 20, 5);
-		ctx.fill();
-	});
-}
-
-export function drawNeon(ctx, w, h) {
-	// Shapes below are authored in a 640 × 420 space and scaled to the canvas.
-	const sx = w / SAMPLE_W;
-	const sy = h / SAMPLE_H;
-
-	const bg = ctx.createLinearGradient(0, 0, w, h);
-	bg.addColorStop(0, '#060615');
-	bg.addColorStop(0.5, '#150a3a');
-	bg.addColorStop(1, '#041d2e');
-	ctx.fillStyle = bg;
-	ctx.fillRect(0, 0, w, h);
-
-	// Perspective floor grid
-	const horizon = h * 0.6;
-	ctx.save();
-	ctx.strokeStyle = 'rgba(0, 220, 255, 0.22)';
-	ctx.lineWidth = 1.2;
-	for (let i = -9; i <= 9; i++) {
-		ctx.beginPath();
-		ctx.moveTo(w * 0.5 + i * 16 * sx, horizon);
-		ctx.lineTo(w * 0.5 + i * 150 * sx, h);
-		ctx.stroke();
-	}
-	for (let i = 0; i < 7; i++) {
-		const t = i / 7;
-		const y = horizon + (h - horizon) * (t * t * 0.88 + t * 0.12);
-		ctx.beginPath();
-		ctx.moveTo(0, y);
-		ctx.lineTo(w, y);
-		ctx.stroke();
-	}
-	ctx.restore();
-
-	// Horizon glow
-	const hg = ctx.createLinearGradient(0, 0, w, 0);
-	hg.addColorStop(0, 'rgba(255, 47, 185, 0)');
-	hg.addColorStop(0.5, 'rgba(0, 240, 255, 0.85)');
-	hg.addColorStop(1, 'rgba(255, 47, 185, 0)');
-	ctx.fillStyle = hg;
-	ctx.fillRect(0, horizon - 2, w, 4);
-
-	const shapes = [
-		{ x: 176, y: 162, r: 84, color: '#00f0ff', mode: 'ring', width: 14 },
-		{ x: 430, y: 142, r: 94, color: '#ff2fb9', mode: 'fill', alpha: 0.78 },
-		{ x: 296, y: 262, r: 92, color: '#ffb300', mode: 'ring', width: 12 },
-		{ x: 526, y: 312, r: 56, color: '#6dff4f', mode: 'fill', alpha: 0.82 },
-		{ x: 92, y: 326, r: 50, color: '#9b5cff', mode: 'fill', alpha: 0.86 },
-	];
-
-	for (const s of shapes) {
-		const x = s.x * sx;
-		const y = s.y * sy;
-		const r = s.r * Math.min(sx, sy);
-		ctx.save();
-		ctx.shadowColor = s.color;
-		ctx.shadowBlur = 48 * Math.min(sx, sy);
-		if (s.mode === 'fill') {
-			ctx.globalAlpha = s.alpha;
-			ctx.fillStyle = s.color;
-			ctx.beginPath();
-			ctx.arc(x, y, r, 0, Math.PI * 2);
-			ctx.fill();
-			// inner gradient highlight
-			const inner = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 2, x, y, r);
-			inner.addColorStop(0, 'rgba(255,255,255,0.55)');
-			inner.addColorStop(1, 'rgba(255,255,255,0)');
-			ctx.fillStyle = inner;
-			ctx.beginPath();
-			ctx.arc(x, y, r, 0, Math.PI * 2);
-			ctx.fill();
-		} else {
-			ctx.strokeStyle = s.color;
-			ctx.lineWidth = s.width * Math.min(sx, sy);
-			ctx.lineCap = 'round';
-			ctx.beginPath();
-			ctx.arc(x, y, r, 0.25, Math.PI * 1.72);
-			ctx.stroke();
-		}
-		ctx.restore();
-	}
-
-	// Bright cores + extra thin rings
-	const arc = (cx, cy, r, start, end) => {
-		ctx.beginPath();
-		ctx.arc(cx * sx, cy * sy, r * Math.min(sx, sy), start, end);
-		ctx.stroke();
-	};
-	ctx.save();
-	ctx.lineCap = 'round';
-	ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-	ctx.lineWidth = 2.5;
-	arc(176, 162, 84, 0.4, Math.PI * 1.36);
-	arc(296, 262, 92, 2.15, Math.PI * 1.55);
-	ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-	ctx.lineWidth = 3;
-	arc(430, 142, 58, 0, Math.PI * 2);
-	ctx.strokeStyle = 'rgba(255, 47, 185, 0.85)';
-	ctx.lineWidth = 5;
-	arc(430, 142, 68, 0.6, Math.PI * 1.4);
-	ctx.restore();
-
-	// Sparkles
-	ctx.fillStyle = 'rgba(255,255,255,0.85)';
-	[[70, 96], [260, 74], [590, 84], [356, 190], [604, 230], [130, 220], [232, 360], [420, 380]].forEach(([x, y], i) => {
-		ctx.beginPath();
-		ctx.arc(x * sx, y * sy, (i % 2 ? 2.4 : 1.6) * Math.min(sx, sy), 0, Math.PI * 2);
-		ctx.fill();
-	});
-}
-
 export const SAMPLES = [
 	{ id: 'sunset', name: 'Sunset', draw: drawSunset },
-	{ id: 'spectrum', name: 'Spectrum', draw: drawSpectrum },
-	{ id: 'neon', name: 'Neon', draw: drawNeon },
+	{
+		id: 'lake',
+		name: 'Autumn lake',
+		src: 'assets/autumn-lake.jpg',
+		credit: 'Lake Bohinj, CC0 (Wikimedia Commons)',
+	},
+	{
+		id: 'vermeer',
+		name: 'Vermeer',
+		src: 'assets/girl-with-a-pearl-earring.jpg',
+		credit: 'Girl with a Pearl Earring, Johannes Vermeer, c. 1665 (public domain)',
+	},
 ];
+
+/** Render a sample into a new canvas. Resolves to null if a bundled image fails to load. */
+export function renderSample(sample) {
+	if (sample.draw) {
+		const canvas = document.createElement('canvas');
+		canvas.width = SAMPLE_W;
+		canvas.height = SAMPLE_H;
+		sample.draw(canvas.getContext('2d'), SAMPLE_W, SAMPLE_H);
+		return Promise.resolve(canvas);
+	}
+	return new Promise((resolve) => {
+		const img = new Image();
+		img.onload = () => {
+			const canvas = document.createElement('canvas');
+			canvas.width = img.naturalWidth;
+			canvas.height = img.naturalHeight;
+			canvas.getContext('2d').drawImage(img, 0, 0);
+			resolve(canvas);
+		};
+		img.onerror = () => resolve(null);
+		img.src = sample.src;
+	});
+}
