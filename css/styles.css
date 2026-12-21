@@ -182,14 +182,16 @@ select {
 	transition: background 0.15s, transform 0.2s var(--ease);
 }
 
-.tab svg {
-	width: 16px;
-	height: 16px;
-	fill: none;
-	stroke: currentColor;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	stroke-width: 2;
+.tab__num {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	font-weight: 700;
+	line-height: 1;
+	padding: 3px 7px;
+	border-radius: 999px;
+	background: var(--panel);
+	border: 2px solid var(--ink);
+	color: var(--ink);
 }
 
 .tab:hover {
@@ -211,7 +213,7 @@ select {
 .container {
 	max-width: 1280px;
 	margin: 0 auto;
-	padding: 38px 24px 64px;
+	padding: 20px 24px 24px;
 }
 
 .view {
@@ -229,8 +231,14 @@ select {
 }
 
 .view-head {
-	max-width: 920px;
-	margin-bottom: 18px;
+	/* The numbered titles live in the top bar tabs; the heading stays for screen readers. */
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
 }
 
 .eyebrow {
@@ -2042,7 +2050,7 @@ select {
 	}
 
 	.container {
-		padding: 26px 16px 52px;
+		padding: 16px 16px 24px;
 	}
 
 	.footer {
@@ -2075,7 +2083,7 @@ select {
 		display: none;
 	}
 
-	.tab svg {
+	.tab__num {
 		display: none;
 	}
 
@@ -2215,7 +2223,7 @@ select {
 		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
 		gap: 20px;
 		/* viewport minus top bar, page padding and the view heading */
-		height: calc(100dvh - 230px);
+		height: calc(100dvh - 150px);
 		min-height: 700px;
 	}
 
