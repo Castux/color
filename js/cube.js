@@ -10,6 +10,8 @@ import {
 	sliceColor,
 	pickerAngle,
 	pickerHue,
+	direction,
+	hueToAngle,
 } from './ideal-shapes.js';
 import { bindRadiogroup, copyText } from './ui.js';
 import { supportsWebGL } from './webgl.js';
@@ -41,6 +43,53 @@ const CUBE_VERT_SCALE = 1 / Math.sqrt(3);
 function verticalRadius(shape, level, hueDeg, space) {
 	if (shape === 'cube') return sliceBoundary('cube', level, hueDeg, 'hsi').radius * CUBE_VERT_SCALE;
 	return sliceBoundary(shape, level, hueDeg, space).radius;
+}
+
+// Picker angles for the horizontal slice outline: an even sweep plus the raw
+// slice's corners (in HSI their angles move with the level), so the polyline
+// never cuts a corner.
+const SLICE_E1 = direction(0);
+const SLICE_E2 = direction(Math.PI / 2);
+const RED_ANGLE = (hueToAngle(0) * 180) / Math.PI;
+
+function horizontalOutlineAngles(shape, space, level) {
+	const angles = [];
+	for (let i = 0; i <= 180; i++) angles.push((i / 180) * 360);
+	if (shape === 'cube') {
+		for (const corner of SPACES[space].slice(level).corners) {
+			const c = [corner[0] - level, corner[1] - level, corner[2] - level];
+			const x = c[0] * SLICE_E1[0] + c[1] * SLICE_E1[1] + c[2] * SLICE_E1[2];
+			const y = c[0] * SLICE_E2[0] + c[1] * SLICE_E2[1] + c[2] * SLICE_E2[2];
+			if (Math.hypot(x, y) < 1e-9) continue;
+			angles.push(((((Math.atan2(y, x) * 180) / Math.PI - RED_ANGLE) % 360) + 360) % 360);
+		}
+	}
+	return angles.sort((a, b) => a - b);
+}
+
+// Levels for the vertical slice outline: an even sweep plus every corner, so
+// the polyline passes exactly through the triangle tip and the trapezoid's
+// shoulders instead of cutting across them.
+function verticalOutlineLevels(shape, hueDeg, space) {
+	const levels = [];
+	for (let i = 0; i <= 64; i++) levels.push(i / 64);
+	if (shape === 'cube') {
+		// The raw slice is a triangle whose tip is the hue's most saturated
+		// color; its radius rises then falls, so find the peak by ternary search.
+		let lo = 0;
+		let hi = 1;
+		for (let i = 0; i < 60; i++) {
+			const a = lo + (hi - lo) / 3;
+			const b = hi - (hi - lo) / 3;
+			if (verticalRadius(shape, a, hueDeg, space) < verticalRadius(shape, b, hueDeg, space)) lo = a;
+			else hi = b;
+		}
+		levels.push((lo + hi) / 2);
+	} else {
+		// Ideal profiles bend at 1/3 and 2/3 (HSI) or 1/2 (HSL).
+		levels.push(1 / 3, 1 / 2, 2 / 3);
+	}
+	return levels.sort((x, y) => x - y);
 }
 
 // Picker point [radius, height] of a (level, saturation) pair in the vertical
@@ -820,22 +869,20 @@ export function initCube() {
 		ctx.lineWidth = Math.max(2, 2 * pickerScale);
 		ctx.beginPath();
 		if (viewKey === 'h') {
-			for (let i = 0; i <= 180; i++) {
-				const angle = (i / 180) * 360;
+			horizontalOutlineAngles(shape, space, state.level).forEach((angle, i) => {
 				const radius = sliceBoundary(shape, state.level, pickerHue(shape, space, angle), space).radius;
 				const [x, y] = horizontalToPixel(radius, angle);
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
-			}
+			});
 			ctx.closePath();
 		} else {
-			for (let i = 0; i <= 64; i++) {
-				const level = i / 64;
+			verticalOutlineLevels(shape, hueDeg, space).forEach((level, i) => {
 				const radius = verticalRadius(shape, level, hueDeg, space);
 				const [x, y] = verticalToPixel(radius, level);
 				if (i === 0) ctx.moveTo(x, y);
 				else ctx.lineTo(x, y);
-			}
+			});
 			const [axisTopX, axisTopY] = verticalToPixel(0, 1);
 			const [axisBottomX, axisBottomY] = verticalToPixel(0, 0);
 			ctx.lineTo(axisTopX, axisTopY);
